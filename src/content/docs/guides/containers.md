@@ -6,7 +6,7 @@ description: Run a digest-pinned container image behind a Durable Object, what a
 A Container worker pairs a Durable Object class with a container image. The Durable Object starts the container and forwards requests to a port inside it, the same way as Cloudflare Containers (`ctx.container.start()`, `getTcpPort(port).fetch()`).
 
 :::caution[Experimental and off by default]
-Containers run tenant images on the cell host. A cell runs them only after an operator turns the feature on for that cell. **The one-click install and the all-in-one Compose stack do not turn it on, and there is no console or installer setting for it yet.** On those cells the console hides the **Containers** menu and the **Container** template, and the API refuses Container workers.
+Containers run tenant images on the cell host. A cell runs them only after an operator turns the feature on for that cell. **A default one-click or all-in-one install does not turn it on.** Enable it with the installer flag `--enable-containers` (see [Enable containers on an all-in-one install](#enable-containers-on-an-all-in-one-install)); there is no console setting for it. On cells without it, the console hides the **Containers** menu and the **Container** template, and the API refuses Container workers.
 :::
 
 ## Why it is off by default
@@ -43,7 +43,7 @@ A cell can run Container workers only if `capabilities.containers` is `true`. A 
 The console and create-worker rows describe control-plane releases after v0.8.4. In v0.8.4 and earlier the menu and template are always shown, and the create call returns the error only after the worker has been created (see the next section).
 :::
 
-Fix it by deploying to a cell that reports `containers`, or by removing `[[containers]]` from the worker. Enabling containers on an all-in-one install is not supported yet (see below).
+Fix it by deploying to a cell that reports `containers`, by removing `[[containers]]` from the worker, or by [enabling containers](#enable-containers-on-an-all-in-one-install) on the cell.
 
 ### A worker that shows starter code instead of its template
 
@@ -53,7 +53,7 @@ To clean up such a worker, delete it, or deploy your own code to it (this replac
 
 ## What a cell needs
 
-This is the reference list of what "enabled" means. It is what the runtime's own acceptance tests set up. It is not yet packaged for the all-in-one stack.
+This is the reference list of what "enabled" means. The all-in-one installer sets all of it up when you pass `--enable-containers` (next section); the list is here for operators running the runtime some other way.
 
 1. **vrt-host configuration.** `of init --enable-containers --container-egress-interceptor-image <ref>@sha256:<digest>` renders these keys into `vrt-host.toml`:
 
@@ -71,6 +71,72 @@ This is the reference list of what "enabled" means. It is what the runtime's own
 3. **gVisor (`runsc`)** installed as a Docker runtime on the host. `--policy-runtime runc --allow-runc-dev` is for development only.
 4. **vrt-host on the host network.** The bridge-network topology used by the all-in-one stack cannot run containers.
 5. **The capability bit.** `containers = true` in `cell-controller.toml`, so the cell reports `containers` to the control plane. Set it last, after everything above works. The control plane trusts this bit.
+
+## Enable containers on an all-in-one install
+
+From the first control-plane release after v0.8.4, the one-click installer can turn containers on for the built-in cell. It is opt-in, like `--enable-tls` or git deploy: without `--enable-containers` the install is exactly what it was before.
+
+### 1. Install gVisor on the host
+
+The installer does not install the sandbox runtime for you. Install `runsc` and register it with Docker first, following the [gVisor install guide](https://gvisor.dev/docs/user_guide/install/):
+
+```sh
+# after installing the runsc and containerd-shim-runsc-v1 binaries
+sudo runsc install
+sudo systemctl restart docker
+docker info --format '{{json .Runtimes}}'   # must list "runsc"
+```
+
+### 2. Run the installer with `--enable-containers`
+
+```sh
+sudo bash install.sh --enable-containers
+```
+
+To turn it on for an existing install without resetting the other inputs, add `--reconfigure` (see [installer options](/docker/installer-options/)):
+
+```sh
+sudo bash install.sh --reconfigure --enable-containers
+```
+
+| Flag | Environment variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `--enable-containers` / `--disable-containers` | `OPENFLARE_ENABLE_CONTAINERS` (`1`/`0`) | off | Turns the feature on or off. |
+| `--container-interceptor-image REF` | `OPENFLARE_CONTAINER_INTERCEPTOR_IMAGE` | `cloudflare/proxy-everything@sha256:2ad982cd…` | The egress interceptor placed in front of every tenant container. Must be `name@sha256:<64 hex>`; a tag is rejected. The same digest is passed to vrt-host and to the agent's `--platform-allowed-digest`. |
+| `--container-runtime RUNTIME` | `OPENFLARE_CONTAINER_RUNTIME` | `runsc` | The Docker runtime for tenant containers. `runsc` is the only production value. |
+| `--container-allow-runc-dev` | `OPENFLARE_CONTAINER_ALLOW_RUNC_DEV=1` | off | **Development only.** Required together with `--container-runtime runc`, which runs tenant containers without a sandbox. Any other runtime (for example `kata`) is refused. |
+
+The choices are saved in the install's `.env`. Re-running the installer with `--reconfigure` and the updater keep them, so a later update keeps containers on.
+
+### 3. Check the preflight
+
+With containers enabled, the installer stops before changing anything if one of these fails:
+
+| Error | Cause and fix |
+| --- | --- |
+| `E_CONTAINERS_RUNTIME` | Docker is missing, or the chosen runtime is not registered. Install gVisor, run `runsc install` and restart Docker. |
+| `E_CONTAINERS_DOCKER_SOCKET` | `/var/run/docker.sock` is missing or its group cannot be read. The agent needs the local Docker socket. |
+| `E_PORT_BUSY` | One of tcp/9090, 9091, 9493, 9494, 9495, 19543 or 18080 is already used on the host (see below). |
+| `E_PREFLIGHT_FIREWALL` | ufw is active and does not let the Compose bridge reach the cell ingress. Run `ufw allow from 172.31.42.0/24 to any port 18080 proto tcp`, then re-run the installer. |
+
+After the install, the cell reports the capability within a minute or so. [Check it](#check-whether-a-cell-can-run-containers), then create a worker from the **Container — Sandbox DO** template. Its first request pulls nginx and starts it under gVisor, which can take a while on a cold host.
+
+### What changes on the host
+
+Containers add a Compose overlay (`docker-compose.all-in-one.containers.yml`) and the `containers` profile on top of the normal stack:
+
+- **vrt-host, cell-controller and vrt-provider move to the host network.** workerd reaches each tenant container's published port on `127.0.0.1`, so vrt-host cannot stay on the Compose bridge. Their internal ports (9090, 9091, 9493–9495, 19543) are bound on host loopback, and the cell ingress listens on `172.31.42.1:18080`, the gateway of the Compose bridge. Traefik and the plane reach the cell through that address, and nothing on these ports is published on the public interface.
+- **One new service, `vrt-container-agent`,** is the only container that mounts `/var/run/docker.sock` and the only one with `NET_ADMIN`. It runs on the host network so it can manage per-tenant bridge firewall rules, and it starts with `--policy-runtime runsc` (or `runc` only with the dev flag).
+- **A small loopback forwarder** carries the cell's ingress port from the host network to the bridge address above.
+- **The cell's data-plane addresses on the Compose bridge are fixed**, so host-network services can reach Postgres and the other bridge services by address.
+
+These trade-offs are the reason the feature is opt-in: the cell's control ports share the host's loopback, and the agent has root-equivalent access to Docker. Do not enable containers on a host that runs other workloads on those ports, or where you do not trust the cell operators with Docker.
+
+### Turning it off
+
+Re-run with `--reconfigure --disable-containers`. The installer removes the agent and forwarder containers and returns the cell to the bridge network. The cell stops reporting `containers`, and Container workers on it stop deploying. Tenant containers that are still running are not deleted automatically; remove them with `docker ps` / `docker rm` if needed.
+
+Downgrading to a release that does not have the Containers overlay while the feature is on fails closed: the installer and updater refuse to start the stack without it. Disable containers first.
 
 ## Try it locally (standalone runtime)
 
