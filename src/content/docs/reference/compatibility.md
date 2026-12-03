@@ -11,7 +11,8 @@ OpenFlare runs the real `workerd` runtime (a pinned version) behind signed deplo
 | --- | --- |
 | Drop-in | KV, Cron Triggers, Version metadata |
 | Partial | R2, D1, Durable Objects, Queues, Workflows, Cache API, Service bindings, Hyperdrive, Postgres (`pg`), Rate limiting, Static assets, WebSockets, Vars and secrets, Secrets Store, Vectorize, Tail Workers, Analytics Engine, Worker loaders, Unsafe eval, Flagship, Images, `send_email` (outbound only), K2 (produce only), Browser (not Chromium) |
-| Unsupported | Workers AI, AI Search, Pipelines, mTLS certificates, dispatch namespaces, Containers, and legacy `wasm_modules`, `text_blobs`, `data_blobs` |
+| Experimental | [Containers](/guides/containers/) (digest-pinned images only; the cell must report the `containers` capability, which the all-in-one install does not enable) |
+| Unsupported | Workers AI, AI Search, Pipelines, mTLS certificates, dispatch namespaces, and legacy `wasm_modules`, `text_blobs`, `data_blobs` |
 
 "Partial" means the main use cases work with the documented differences below. Details per binding are in [Bindings](/guides/bindings/).
 
@@ -40,7 +41,7 @@ Supported keys include `name`, `main`, `compatibility_date`, `compatibility_flag
 
 Accepted and ignored: `account_id`, `workers_dev`, `send_metrics`, `keep_vars`, `build`, `alias`, `tsconfig`, `preserve_file_names`, `upload_source_maps`, `cwd`, `config`, `placement`.
 
-Rejected with `VRT_CONFIG_UNSUPPORTED_FIELD`: `ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `containers`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes.
+Rejected with `VRT_CONFIG_UNSUPPORTED_FIELD`: `ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes. `[[containers]]` is accepted only in the subset described in [Containers](/guides/containers/#worker-configuration).
 
 ## Behavior differences
 

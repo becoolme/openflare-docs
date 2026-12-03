@@ -13,7 +13,7 @@ Download the [migration skill](/skills/openflare-migrate/SKILL.md) and drop it i
 
 | Moves unchanged | Needs a decision or a change | Does not move |
 | --- | --- | --- |
-| Worker code (ES modules), `compatibility_date` and flags within the pinned runtime, `[vars]`, KV, Cron Triggers, version metadata | D1 and R2 data, secrets values, hostnames and DNS, Durable Object state, Queues, Workflows, service bindings, anything marked Partial | Workers AI, AI Search, Pipelines, mTLS certificates, dispatch namespaces, Containers, legacy `wasm_modules`/`text_blobs`/`data_blobs` |
+| Worker code (ES modules), `compatibility_date` and flags within the pinned runtime, `[vars]`, KV, Cron Triggers, version metadata | D1 and R2 data, secrets values, hostnames and DNS, Durable Object state, Queues, Workflows, service bindings, anything marked Partial, Containers (experimental, see [Containers](/guides/containers/)) | Workers AI, AI Search, Pipelines, mTLS certificates, dispatch namespaces, legacy `wasm_modules`/`text_blobs`/`data_blobs` |
 
 Read [Compatibility](/reference/compatibility/) first; this page builds on it.
 
@@ -37,7 +37,7 @@ OpenFlare reads `wrangler.json`, `wrangler.jsonc` or `wrangler.toml` (and Cloudf
 
 **Rejected.** The deploy fails with `VRT_CONFIG_UNSUPPORTED_FIELD`. Remove the key, or accept that the feature has no OpenFlare equivalent:
 
-`ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `containers`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes.
+`ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes.
 
 **Accepted and ignored.** Harmless, so you can leave them in place:
 
@@ -108,7 +108,8 @@ OpenFlare mints resource ids itself. The `id`, `database_id` or `bucket_name` in
 | Cron Triggers | `triggers.crons` | Declared by deploy | Drop-in |
 | Version metadata | `version_metadata` | None | Drop-in |
 | Vars and secrets | `vars`, secrets | See [step 6](#6-migrate-secrets) | Partial |
-| Workers AI, AI Search, Pipelines, mTLS, dispatch namespaces, Containers | various | None | **Unsupported** |
+| Containers | `containers` | Digest-pinned `image` only | Experimental, needs the `containers` cell capability. See [Containers](/guides/containers/) |
+| Workers AI, AI Search, Pipelines, mTLS, dispatch namespaces | various | None | **Unsupported** |
 
 Per-binding behavior, limits and caveats are in [Bindings](/guides/bindings/).
 
