@@ -6,7 +6,7 @@ description: Run a digest-pinned container image behind a Durable Object, what a
 A Container worker pairs a Durable Object class with a container image. The Durable Object starts the container and forwards requests to a port inside it, the same way as Cloudflare Containers (`ctx.container.start()`, `getTcpPort(port).fetch()`).
 
 :::caution[Experimental and off by default]
-Containers run tenant images on the cell host. A cell runs them only after an operator turns the feature on for that cell. **The one-click install and the all-in-one Compose stack do not turn it on, and there is no console or installer setting for it yet.** On those cells the console disables the **Container** template and the API refuses Container workers.
+Containers run tenant images on the cell host. A cell runs them only after an operator turns the feature on for that cell. **The one-click install and the all-in-one Compose stack do not turn it on, and there is no console or installer setting for it yet.** On those cells the console hides the **Containers** menu and the **Container** template, and the API refuses Container workers.
 :::
 
 ## Why it is off by default
@@ -34,12 +34,13 @@ A cell can run Container workers only if `capabilities.containers` is `true`. A 
 
 | Where | What happens |
 | --- | --- |
-| Console, **Create worker** | The **Container — Sandbox DO** template is disabled and reads `Cell <cell> lacks containers`. Other templates that need a missing capability (`cron`, `kv`, `d1`) are disabled the same way. |
+| Console, side nav | The **Containers** menu is hidden. It appears only when the selected cell reports `containers: true`. |
+| Console, **Create worker** | The **Container — Sandbox DO** template is hidden. Templates that need other missing capabilities (`cron`, `kv`, `d1`) stay visible but disabled, reading `Cell <cell> lacks <capability>`. |
 | API, `POST /api/v1/cells/:cell/workers` with the `container` template | `409 VRT_CELL_CAPABILITY_MISSING`, `Cell lacks capabilities: containers`. No worker is created. |
 | `of deploy` or a version upload with `[[containers]]` | `409 VRT_CELL_CAPABILITY_MISSING`. The active version does not change. |
 
 :::note
-The first two rows describe control-plane releases after v0.8.4. In v0.8.4 and earlier the template is not disabled, and the create call returns the error only after the worker has been created (see the next section).
+The console and create-worker rows describe control-plane releases after v0.8.4. In v0.8.4 and earlier the menu and template are always shown, and the create call returns the error only after the worker has been created (see the next section).
 :::
 
 Fix it by deploying to a cell that reports `containers`, or by removing `[[containers]]` from the worker. Enabling containers on an all-in-one install is not supported yet (see below).
