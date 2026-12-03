@@ -18,6 +18,7 @@ const prune = (items) =>
         .filter((i) => !i.items || i.items.length > 0);
 
 export default defineConfig({
+  site: 'https://docs.openflare.app',
   integrations: [
     starlight({
       title: 'OpenFlare',
