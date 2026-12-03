@@ -66,8 +66,8 @@ This is the reference list of what "enabled" means. The all-in-one installer set
    containerEgressInterceptorImage = "registry.example.com/proxy@sha256:<64 hex>"
    ```
 
-   The interceptor image must be pinned by digest. A tag is rejected.
-2. **The container agent.** `vrt-container-agent-supervisor` (shipped in the runtime image) is the only process that mounts `/var/run/docker.sock`. It needs `NET_ADMIN` in the host network namespace to manage per-tenant bridge firewall rules, and the same directories as vrt-host. It is started with `--policy-runtime runsc` and `--platform-allowed-digest` set to the interceptor's digest.
+   The interceptor image must be pinned by digest. A tag is rejected. The two registry-credential keys are needed only if the cell should also report `containerRegistryCredentials` (private images); without them the cell runs images that can be pulled without credentials.
+2. **The container agent.** `vrt-container-agent-supervisor` (shipped in the runtime image, and as its own `openflare-container-agent` image) is the only process that mounts `/var/run/docker.sock`. It needs `NET_ADMIN` in the host network namespace to manage per-tenant bridge firewall rules, and the same directories as vrt-host. It is started with `--policy-runtime runsc` and `--platform-allowed-digest` set to the interceptor's digest.
 3. **gVisor (`runsc`)** installed as a Docker runtime on the host. `--policy-runtime runc --allow-runc-dev` is for development only.
 4. **vrt-host on the host network.** The bridge-network topology used by the all-in-one stack cannot run containers.
 5. **The capability bit.** `containers = true` in `cell-controller.toml`, so the cell reports `containers` to the control plane. Set it last, after everything above works. The control plane trusts this bit.
@@ -125,6 +125,7 @@ With containers enabled, the installer checks the host before it changes anythin
 
 | Error | Cause and fix |
 | --- | --- |
+| `E_CONTAINERS_INPUT` | A flag value is invalid: the interceptor image is not pinned by digest, `--container-runtime runc` was given without `--container-allow-runc-dev`, or the runtime is neither `runsc` nor `runc`. This check runs before any other. |
 | `E_CONTAINERS_RUNTIME` | Docker is missing, or the chosen runtime is not registered. Install gVisor, run `runsc install` and reload Docker. |
 | `E_CONTAINERS_DOCKER_SOCKET` | `/var/run/docker.sock` is missing or its group id cannot be read. Only the agent gets this socket, through that group. |
 | `E_PORT_BUSY` | One of tcp/9090, 9091, 9493, 9494, 9495, 19543 or 18080 is already in use on the host. On a running install these ports live inside the cell's own network namespace, so a listener on the host is some other program. Stop it or move it. |
@@ -132,7 +133,7 @@ With containers enabled, the installer checks the host before it changes anythin
 
 ### 4. Downtime while the cell moves
 
-Enabling (and disabling) recreates the cell containers: vrt-host, cell-controller and vrt-provider move between the bridge and the host network, and Redis, the cell SQL service and silo restart once with fixed addresses. The plane, the console and Postgres are not recreated.
+Enabling (and disabling) recreates the cell containers: vrt-host, cell-controller and vrt-provider move between the bridge and the host network, and Redis, the cell SQL service, its follower and silo restart once with fixed addresses. The plane, the console and Postgres are not recreated.
 
 While this happens, **worker traffic on this cell fails** (Traefik returns `502`/`503`), from the moment the old vrt-host stops until the new one has loaded its snapshot and started workerd. That is typically under a minute, and longer on a host with many workers or slow disks. The installer waits for the stack to be healthy before it finishes. Plan the switch for a quiet period.
 
@@ -153,8 +154,9 @@ Containers add a Compose overlay (`docker-compose.all-in-one.containers.yml`) an
 
 - **vrt-host, cell-controller and vrt-provider move to the host network.** workerd reaches each tenant container's published port on `127.0.0.1`, so vrt-host cannot stay on the Compose bridge. Their internal ports (9090, 9091, 9493–9495, 19543) are bound on host loopback, and the cell ingress listens on `172.31.42.1:18080`, the gateway of the Compose bridge. Traefik reaches the cell through that address, and nothing on these ports is published on the public interface.
 - **One new service, `vrt-container-agent`,** is the only container that mounts `/var/run/docker.sock` and the only one with `NET_ADMIN`. It runs on the host network so it can manage per-tenant bridge firewall rules, and it starts with `--policy-runtime runsc` (or `runc` only with the dev flag).
-- **A small loopback forwarder** carries the cell's ingress port from the host network to the bridge address above. The `plane-loopback` helper of the default stack is not needed and is removed.
-- **The cell's data-plane services on the Compose bridge (Redis, cell SQL, silo) get fixed addresses**, so host-network services can reach them.
+- **A small loopback forwarder, `vrt-ingress-loopback`,** keeps the local ingress address of the default stack (`127.0.0.1:8080`, set by `VRT_BIND` and `VRT_PORT`) working by forwarding it to `172.31.42.1:18080`. The `plane-loopback` helper of the default stack is removed: it made the plane reachable on `127.0.0.1:8787` inside the cell's network namespace, and on the host network the plane's own published `127.0.0.1:8787` already serves that address (so leave `PLANE_BIND` at `127.0.0.1`, or set it to `0.0.0.0`).
+- **The cell's data-plane services on the Compose bridge (Redis, cell SQL, its follower, silo) get fixed addresses** (`172.31.42.241`–`.244`), so host-network services can reach them.
+- **Only the `containers` capability is turned on.** The all-in-one cell does not set up registry credentials, so it does not report `containerRegistryCredentials`: container images must be pullable without credentials, and a worker whose image declares registry credentials is refused with `VRT_CELL_CAPABILITY_MISSING`. Instance types and `max_instances` come with `containers` and need nothing extra.
 
 These trade-offs are the reason the feature is opt-in: the cell's control ports share the host's loopback, and the agent has root-equivalent access to Docker. Do not enable containers on a host that runs other workloads on those ports, or where you do not trust the cell operators with Docker.
 
@@ -167,8 +169,8 @@ sudo bash install.sh --reconfigure --disable-containers
 This is the supported rollback. The installer:
 
 1. drops `containers` from `COMPOSE_PROFILES` and stops adding the overlay, keeping every other setting and secret;
-2. removes the `vrt-container-agent` and loopback-forwarder containers (Compose would otherwise leave them running, since their profile is no longer active);
-3. runs `docker compose up -d`, which re-runs cell-init and recreates vrt-host, cell-controller and vrt-provider back on the bridge network, with the same short worker outage as enabling.
+2. removes the `vrt-container-agent` and `vrt-ingress-loopback` containers (Compose would otherwise leave them running, since their profile is no longer active);
+3. runs `docker compose up -d`, which re-runs cell-init, recreates vrt-host, cell-controller and vrt-provider back on the bridge network and starts `plane-loopback` again, with the same short worker outage as enabling.
 
 cell-init re-renders `cell-controller.toml` without `containers = true`, so the cell stops reporting the capability. Check it with the same `curl` as above: it prints `false` or `null`.
 
@@ -184,7 +186,7 @@ cell-init re-renders `cell-controller.toml` without `containers = true`, so the 
 
 To get a clean state, delete those workers, or redeploy them without `[[containers]]`, before you disable the feature. Re-enabling later brings the existing workers back to working order without a redeploy.
 
-Downgrading to a release that does not have the Containers overlay while the feature is on fails closed: the installer and updater refuse to start the stack without it. Disable containers first.
+Downgrading to a release that does not have the Containers overlay while the feature is on fails closed. The installer stops with `E_COMPOSE_CONFIG` before it starts anything, and the updater refuses the update in its preflight, before it checks out the release. Disable containers first.
 
 ## Try it locally (standalone runtime)
 
