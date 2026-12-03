@@ -74,30 +74,41 @@ This is the reference list of what "enabled" means. The all-in-one installer set
 
 ## Enable containers on an all-in-one install
 
-From the first control-plane release after v0.8.4, the one-click installer can turn containers on for the built-in cell. It is opt-in, like `--enable-tls` or git deploy: without `--enable-containers` the install is exactly what it was before.
+From the first control-plane release after v0.8.4, the one-click installer can turn containers on for the built-in cell. It is opt-in, like git deploy: without `--enable-containers` the install is exactly what it was before. The same steps work for a new install and for one that is already running.
+
+### Where the agent image comes from
+
+The supervisor ships as its own image, `ghcr.io/becoolme/openflare-container-agent:<release tag>`. The release pipeline builds and publishes it with the other cell images, and its digest is listed in the release's `image-digests.txt`. You do not build or pull it yourself: when containers are enabled, Compose pulls it with the rest of the stack, and the installer records the digest it ran in `<config-root>/image-digests.txt`. Releases up to v0.8.4 have no such image, which is why the flag needs a later release.
 
 ### 1. Install gVisor on the host
 
-The installer does not install the sandbox runtime for you. Install `runsc` and register it with Docker first, following the [gVisor install guide](https://gvisor.dev/docs/user_guide/install/):
+The installer does not install the sandbox runtime for you. Install the `runsc` and `containerd-shim-runsc-v1` binaries by following the [gVisor install guide](https://gvisor.dev/docs/user_guide/install/), then register them with Docker:
 
 ```sh
-# after installing the runsc and containerd-shim-runsc-v1 binaries
-sudo runsc install
-sudo systemctl restart docker
+sudo runsc install                # adds "runsc" to /etc/docker/daemon.json
+sudo systemctl reload docker      # re-reads the runtimes without restarting containers
 docker info --format '{{json .Runtimes}}'   # must list "runsc"
 ```
 
+:::caution[Restarting Docker restarts the whole install]
+Docker re-reads the `runtimes` setting on a reload (`SIGHUP`), so `systemctl reload docker` is enough. If you run `systemctl restart docker` instead, dockerd stops **every** container on the host, including the running OpenFlare stack, and brings them back afterwards (unless `live-restore` is on). On an install that is already serving traffic, the console, the API and all workers are down until the stack is healthy again. Prefer the reload, or do the restart in a maintenance window.
+:::
+
 ### 2. Run the installer with `--enable-containers`
+
+New install:
 
 ```sh
 sudo bash install.sh --enable-containers
 ```
 
-To turn it on for an existing install without resetting the other inputs, add `--reconfigure` (see [installer options](/docker/installer-options/)):
+Existing install: add `--reconfigure`, so the installer reads the settings you already have instead of resetting the optional inputs (see [installer options](/docker/installer-options/)):
 
 ```sh
 sudo bash install.sh --reconfigure --enable-containers
 ```
+
+On an existing install the installer keeps every secret in `.env` (database password, signing keys, tokens) and only adds the container keys (`OPENFLARE_ENABLE_CONTAINERS`, `VRT_CONTAINER_*`, `VRT_DOCKER_SOCKET_GID`) and the `containers` entry in `COMPOSE_PROFILES`. Nothing is regenerated.
 
 | Flag | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
@@ -106,35 +117,72 @@ sudo bash install.sh --reconfigure --enable-containers
 | `--container-runtime RUNTIME` | `OPENFLARE_CONTAINER_RUNTIME` | `runsc` | The Docker runtime for tenant containers. `runsc` is the only production value. |
 | `--container-allow-runc-dev` | `OPENFLARE_CONTAINER_ALLOW_RUNC_DEV=1` | off | **Development only.** Required together with `--container-runtime runc`, which runs tenant containers without a sandbox. Any other runtime (for example `kata`) is refused. |
 
-The choices are saved in the install's `.env`. Re-running the installer with `--reconfigure` and the updater keep them, so a later update keeps containers on.
+The choices are saved in `.env`. Later runs with `--reconfigure`, and the updater, read them back and keep applying the Containers overlay, so updates keep containers on.
 
-### 3. Check the preflight
+### 3. The preflight
 
-With containers enabled, the installer stops before changing anything if one of these fails:
+With containers enabled, the installer checks the host before it changes anything, and stops if a check fails:
 
 | Error | Cause and fix |
 | --- | --- |
-| `E_CONTAINERS_RUNTIME` | Docker is missing, or the chosen runtime is not registered. Install gVisor, run `runsc install` and restart Docker. |
-| `E_CONTAINERS_DOCKER_SOCKET` | `/var/run/docker.sock` is missing or its group cannot be read. The agent needs the local Docker socket. |
-| `E_PORT_BUSY` | One of tcp/9090, 9091, 9493, 9494, 9495, 19543 or 18080 is already used on the host (see below). |
+| `E_CONTAINERS_RUNTIME` | Docker is missing, or the chosen runtime is not registered. Install gVisor, run `runsc install` and reload Docker. |
+| `E_CONTAINERS_DOCKER_SOCKET` | `/var/run/docker.sock` is missing or its group id cannot be read. Only the agent gets this socket, through that group. |
+| `E_PORT_BUSY` | One of tcp/9090, 9091, 9493, 9494, 9495, 19543 or 18080 is already in use on the host. On a running install these ports live inside the cell's own network namespace, so a listener on the host is some other program. Stop it or move it. |
 | `E_PREFLIGHT_FIREWALL` | ufw is active and does not let the Compose bridge reach the cell ingress. Run `ufw allow from 172.31.42.0/24 to any port 18080 proto tcp`, then re-run the installer. |
 
-After the install, the cell reports the capability within a minute or so. [Check it](#check-whether-a-cell-can-run-containers), then create a worker from the **Container — Sandbox DO** template. Its first request pulls nginx and starts it under gVisor, which can take a while on a cold host.
+### 4. Downtime while the cell moves
+
+Enabling (and disabling) recreates the cell containers: vrt-host, cell-controller and vrt-provider move between the bridge and the host network, and Redis, the cell SQL service and silo restart once with fixed addresses. The plane, the console and Postgres are not recreated.
+
+While this happens, **worker traffic on this cell fails** (Traefik returns `502`/`503`), from the moment the old vrt-host stops until the new one has loaded its snapshot and started workerd. That is typically under a minute, and longer on a host with many workers or slow disks. The installer waits for the stack to be healthy before it finishes. Plan the switch for a quiet period.
+
+### 5. Verify
+
+The cell reports the capability once cell-controller has restarted with `containers = true`, usually within a minute:
+
+```sh
+curl -sS -H "$AUTH" $PLANE/api/v1/cells/local | jq '.data.capabilities.containers'
+# true
+```
+
+(`$PLANE` and `$AUTH` as in the [management API](/guides/management-api/) guide; replace `local` with your cell id if you changed it.) Then the console shows the **Containers** menu, and you can create a worker from the **Container — Sandbox DO** template. Its first request pulls nginx and starts it under gVisor, which can take a while on a cold host. `docker ps` then shows a `workerd-…` container next to the stack.
 
 ### What changes on the host
 
 Containers add a Compose overlay (`docker-compose.all-in-one.containers.yml`) and the `containers` profile on top of the normal stack:
 
-- **vrt-host, cell-controller and vrt-provider move to the host network.** workerd reaches each tenant container's published port on `127.0.0.1`, so vrt-host cannot stay on the Compose bridge. Their internal ports (9090, 9091, 9493–9495, 19543) are bound on host loopback, and the cell ingress listens on `172.31.42.1:18080`, the gateway of the Compose bridge. Traefik and the plane reach the cell through that address, and nothing on these ports is published on the public interface.
+- **vrt-host, cell-controller and vrt-provider move to the host network.** workerd reaches each tenant container's published port on `127.0.0.1`, so vrt-host cannot stay on the Compose bridge. Their internal ports (9090, 9091, 9493–9495, 19543) are bound on host loopback, and the cell ingress listens on `172.31.42.1:18080`, the gateway of the Compose bridge. Traefik reaches the cell through that address, and nothing on these ports is published on the public interface.
 - **One new service, `vrt-container-agent`,** is the only container that mounts `/var/run/docker.sock` and the only one with `NET_ADMIN`. It runs on the host network so it can manage per-tenant bridge firewall rules, and it starts with `--policy-runtime runsc` (or `runc` only with the dev flag).
-- **A small loopback forwarder** carries the cell's ingress port from the host network to the bridge address above.
-- **The cell's data-plane addresses on the Compose bridge are fixed**, so host-network services can reach Postgres and the other bridge services by address.
+- **A small loopback forwarder** carries the cell's ingress port from the host network to the bridge address above. The `plane-loopback` helper of the default stack is not needed and is removed.
+- **The cell's data-plane services on the Compose bridge (Redis, cell SQL, silo) get fixed addresses**, so host-network services can reach them.
 
 These trade-offs are the reason the feature is opt-in: the cell's control ports share the host's loopback, and the agent has root-equivalent access to Docker. Do not enable containers on a host that runs other workloads on those ports, or where you do not trust the cell operators with Docker.
 
-### Turning it off
+### Turning it off (rollback)
 
-Re-run with `--reconfigure --disable-containers`. The installer removes the agent and forwarder containers and returns the cell to the bridge network. The cell stops reporting `containers`, and Container workers on it stop deploying. Tenant containers that are still running are not deleted automatically; remove them with `docker ps` / `docker rm` if needed.
+```sh
+sudo bash install.sh --reconfigure --disable-containers
+```
+
+This is the supported rollback. The installer:
+
+1. drops `containers` from `COMPOSE_PROFILES` and stops adding the overlay, keeping every other setting and secret;
+2. removes the `vrt-container-agent` and loopback-forwarder containers (Compose would otherwise leave them running, since their profile is no longer active);
+3. runs `docker compose up -d`, which re-runs cell-init and recreates vrt-host, cell-controller and vrt-provider back on the bridge network, with the same short worker outage as enabling.
+
+cell-init re-renders `cell-controller.toml` without `containers = true`, so the cell stops reporting the capability. Check it with the same `curl` as above: it prints `false` or `null`.
+
+**What happens to Container workers that are already deployed.** Nothing is deleted:
+
+- New Container deploys and version uploads with `[[containers]]` to this cell are refused with `VRT_CELL_CAPABILITY_MISSING`.
+- Workers that already have a Container version keep it, but vrt-host fails closed: it refuses to build the workerd config for any team that has a Container worker, because the container runtime settings are gone. **Every worker of that team on this cell stops serving**, not only the Container worker. Delete or redeploy those Container workers without containers, or turn containers back on, before you roll back on a cell with Container tenants.
+- Tenant containers that were running when you disabled the feature (names starting `workerd-`) are left in place. The installer prints a warning with their count. Remove them once you no longer need them:
+
+  ```sh
+  docker ps -aq --filter name=^workerd- | xargs -r docker rm -f
+  ```
+
+To get a clean state, delete those workers, or redeploy them without `[[containers]]`, before you disable the feature. Re-enabling later brings the existing workers back to working order without a redeploy.
 
 Downgrading to a release that does not have the Containers overlay while the feature is on fails closed: the installer and updater refuse to start the stack without it. Disable containers first.
 
