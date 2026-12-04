@@ -255,7 +255,9 @@ This is not a loophole a tenant can use: the policy rewrites runtime itself and 
 sudo bash install.sh --reconfigure --disable-containers
 ```
 
-This is the supported rollback. The installer:
+This is the supported rollback. Fixed installer releases first query the plane's active container declaration projection. If any active worker version still declares containers, or the plane cannot answer, the installer refuses before rewriting `.env`. The only bypass is the explicit disaster-recovery flag `--disable-containers-with-active-workers`, which accepts the team-wide outage risk and is intended for cases where the plane itself is already broken.
+
+The installer:
 
 1. drops `containers` from `COMPOSE_PROFILES` and stops adding the overlay, keeping every other setting and secret;
 2. removes the `vrt-container-agent` and `vrt-ingress-loopback` containers (Compose would otherwise leave them running, since their profile is no longer active);
