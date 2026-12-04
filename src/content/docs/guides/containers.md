@@ -85,10 +85,21 @@ The supervisor ships as its own image, `ghcr.io/becoolme/openflare-container-age
 The installer does not install the sandbox runtime for you. Install the `runsc` and `containerd-shim-runsc-v1` binaries by following the [gVisor install guide](https://gvisor.dev/docs/user_guide/install/), then register them with Docker:
 
 ```sh
-sudo runsc install                # adds "runsc" to /etc/docker/daemon.json
-sudo systemctl reload docker      # re-reads the runtimes without restarting containers
-docker info --format '{{json .Runtimes}}'   # must list "runsc"
+sudo runsc install -- --network=host   # adds runsc, with host networking, to /etc/docker/daemon.json
+sudo systemctl reload docker           # re-reads the runtimes without restarting containers
+docker info --format '{{json .Runtimes}}'
 ```
+
+The Docker runtime entry must include `--network=host` in `runtimeArgs`. Containers publish their sidecar on host loopback and workerd dials that address; a default `runsc` registration without host networking passes some superficial checks but cannot serve the container correctly. Verify the shape, not only the presence of the `runsc` key:
+
+```sh
+docker info --format '{{json .Runtimes}}' | grep -o '"runsc"[^}]*'
+# ... "runsc" ... "runtimeArgs":["--network=host"] ...
+
+docker run --rm --runtime=runsc hello-world
+```
+
+On a minimal Debian/Ubuntu host the gVisor tarball also needs `bzip2` before installation (`apt-get install -y bzip2`). Use the gVisor guide for the current download and checksum commands.
 
 :::caution[Restarting Docker restarts the whole install]
 Docker re-reads the `runtimes` setting on a reload (`SIGHUP`), so `systemctl reload docker` is enough. If you run `systemctl restart docker` instead, dockerd stops **every** container on the host, including the running OpenFlare stack, and brings them back afterwards (unless `live-restore` is on). On an install that is already serving traffic, the console, the API and all workers are down until the stack is healthy again. Prefer the reload, or do the restart in a maintenance window.
@@ -102,13 +113,28 @@ New install:
 sudo bash install.sh --enable-containers
 ```
 
-Existing install: add `--reconfigure`, so the installer reads the settings you already have instead of resetting the optional inputs (see [installer options](/docker/installer-options/)):
+Existing install: add `--reconfigure`, so the installer reads the settings you already have instead of resetting the optional inputs (see [installer options](/docker/installer-options/)). Use an installer whose `--release-tag` exactly matches the running install; reconfigure is a same-version repair path, not an upgrade or downgrade path:
 
 ```sh
-sudo bash install.sh --reconfigure --enable-containers
+VERSION=$(sudo awk -F= '/^OPENFLARE_IMAGE_TAG=/{print $2; exit}' /var/lib/openflare/.env)
+curl -fLO "https://github.com/becoolme/openflare-control/releases/download/${VERSION}/install.sh"
+curl -fLO "https://github.com/becoolme/openflare-control/releases/download/${VERSION}/install.sh.sha256"
+sha256sum -c install.sh.sha256
+
+sudo bash ./install.sh \
+  --release-tag "$VERSION" \
+  --reconfigure \
+  --enable-containers
 ```
 
-On an existing install the installer keeps every secret in `.env` (database password, signing keys, tokens) and only adds the container keys (`OPENFLARE_ENABLE_CONTAINERS`, `VRT_CONTAINER_*`, `VRT_DOCKER_SOCKET_GID`) and the `containers` entry in `COMPOSE_PROFILES`. Nothing is regenerated.
+Back up the config root first. Reconfigure atomically rewrites the whole `.env`; it is not an in-place append:
+
+```sh
+sudo cp -a /var/lib/openflare \
+  /root/openflare-config-backup-before-containers-$(date -u +%Y%m%dT%H%M%SZ)
+```
+
+On an existing install the installer keeps every secret in `.env` (database password, signing keys, tokens) and only adds the container keys (`OPENFLARE_ENABLE_CONTAINERS`, `VRT_CONTAINER_*`, `VRT_DOCKER_SOCKET_GID`) and the `containers` entry in `COMPOSE_PROFILES`. Nothing is regenerated. With an install that already uses the updater and git deploy, a typical resulting value is `COMPOSE_PROFILES=tls,update,gitdeploy,containers`.
 
 | Flag | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
@@ -118,6 +144,21 @@ On an existing install the installer keeps every secret in `.env` (database pass
 | `--container-allow-runc-dev` | `OPENFLARE_CONTAINER_ALLOW_RUNC_DEV=1` | off | **Development only.** Required together with `--container-runtime runc`, which runs tenant containers without a sandbox. Any other runtime (for example `kata`) is refused. |
 
 The choices are saved in `.env`. Later runs with `--reconfigure`, and the updater, read them back and keep applying the Containers overlay, so updates keep containers on.
+
+
+### Existing-install contract checks
+
+The reconfigure path is deliberately fail-closed. These are the checks most often hit on a real existing install:
+
+| Error | What it means | Safe handling |
+| --- | --- | --- |
+| `E_ENV_FILE ... contains unknown key` | The installer is about to rewrite the whole `.env` and does not know how to preserve an active key. Compose recognizing a variable is not enough; the installer contract must know it too. | Do not delete keys blindly. Inspect git history/compose defaults, back up `.env`, and remove a key only when it is a redundant default. Otherwise stop and extend the installer contract first. |
+| `E_LEGACY_ENV` | A legacy checkout env such as `/opt/openflare/.env` still exists and contains keys the migration contract cannot import. Even when `/var/lib/openflare/.env` is the active file, the legacy file is validated on every run. | Treat it as migration evidence, not as automatically disposable. Confirm the active env is complete, archive the legacy file outside the checkout if it is only leftover state, and keep the archive. |
+| `E_GITDEPLOY_INPUT ... PRIVATE_KEY_PATH is required` | Git deploy needs its two file-backed secrets. In v0.9.0 the reconfigure path did not automatically reuse the installer-managed copies, even though `.env` already pointed at them. | On v0.9.0, pass the existing managed copies explicitly: `--github-app-private-key-path /var/lib/openflare/secrets/github_app_private_key --github-webhook-secret-path /var/lib/openflare/secrets/github_webhook_secret`. Do not rotate the bytes; `E_SECRET_ROTATION` means stop and reconcile manually. |
+| `E_CLOUDFLARE_PERMISSION ... SSL and Certificates Read` | The configured Cloudflare zone token cannot read Universal SSL/certificate settings. `--skip-dns-check` skips only DNS probes; it does not skip this zone/SSL validation. | Add the missing Cloudflare token permission or use an installer release whose reconfigure validation handles this case. Do not bypass this in the release installer. |
+| `E_COMPOSE_CONFIG ... unresolved placeholder` for `$${VRT_CONTAINER_INTERCEPTOR_IMAGE##*@}` | This is a v0.9.0 installer validation bug: `$${...}` is Compose's escaped literal dollar for the container shell, not an unresolved Compose variable. | Use a fixed installer release. Do not edit the rendered compose file or remove the digest extraction expression. |
+
+A real v0.9.0 validation on an existing all-in-one install with updater and git deploy hit all of the above before containers could be enabled. The underlying Containers runtime was then verified with a clearly marked validation copy of the installer; that is evidence that the overlay works, but not proof that the v0.9.0 release installer is bug-free. Treat the installer fixes as required release follow-up, not as optional documentation noise.
 
 ### 3. The preflight
 
@@ -146,19 +187,67 @@ curl -sS -H "$AUTH" $PLANE/api/v1/cells/local | jq '.data.capabilities.container
 # true
 ```
 
-(`$PLANE` and `$AUTH` as in the [management API](/guides/management-api/) guide; replace `local` with your cell id if you changed it.) Then the console shows the **Containers** menu, and you can create a worker from the **Container — Sandbox DO** template. Its first request pulls nginx and starts it under gVisor, which can take a while on a cold host. `docker ps` then shows a `workerd-…` container next to the stack.
+(`$PLANE` and `$AUTH` as in the [management API](/guides/management-api/) guide; replace `local` with your cell id if you changed it.) Then the console shows the **Containers** menu, and you can create a worker from the **Container — Sandbox DO** template. Its first request pulls nginx and starts it under gVisor, which can take a while on a cold host. `docker ps` then shows `workerd-vrt-…` containers next to the stack.
+
+The strongest verification is the release's `scripts/e2e-all-in-one-containers.mjs`. It checks the isolation boundary, waits for the capability, creates a throwaway team/worker from the Container template, requires nginx's exact JSON body through the cell ingress, checks the tenant/proxy runtime split, and exercises `/destroy`. It needs Node.js, the Docker CLI with the Compose plugin, access to the Docker socket, and `PLANE_ADMIN_TOKEN`. On a host that only has Node inside the published images, run it from the git-runner image with the host Compose plugin and env file bind-mounted read-only; do not install extra tooling permanently just for the test. As root on the all-in-one host:
+
+```sh
+cd /opt/openflare
+VERSION=$(awk -F= '/^OPENFLARE_IMAGE_TAG=/{print $2; exit}' /var/lib/openflare/.env)
+export PLANE_ADMIN_TOKEN=$(awk -F= '/^PLANE_ADMIN_TOKEN=/{print $2; exit}' /var/lib/openflare/.env)
+
+mkdir -p /root/compose-plugin-harness
+cp /usr/libexec/docker/cli-plugins/docker-compose /root/compose-plugin-harness/docker-compose
+chmod 0755 /root/compose-plugin-harness/docker-compose
+
+docker run --rm --network host \
+  -e PLANE_ADMIN_TOKEN \
+  -e COMPOSE_ENV_FILES=/run/secrets/openflare.env \
+  -v /var/lib/openflare/.env:/run/secrets/openflare.env:ro \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /root/compose-plugin-harness:/root/.docker/cli-plugins:ro \
+  -v /opt/openflare:/opt/openflare \
+  -w /opt/openflare \
+  --entrypoint node \
+  "ghcr.io/becoolme/openflare-git-runner:${VERSION}" \
+  scripts/e2e-all-in-one-containers.mjs
+```
+
+A passing run ends with:
+
+```text
+ok isolation: NET_ADMIN is limited to vrt-container-agent; docker.sock is limited to approved control services
+ok capability: cell local reports containers
+ok deploy: … applied at revision …
+ok container: nginx answered through the cell ingress
+ok runtime: tenant app containers use the sandbox runtime; pinned platform proxies use runc
+ok destroy: container stopped on request
+containers e2e passed
+```
+
+Delete the throwaway `ctr-*` worker and team afterwards. Also probe an existing worker and the console externally; enabling containers recreates the cell and the post-check passing once is not proof that old tenants still serve.
 
 ### What changes on the host
 
 Containers add a Compose overlay (`docker-compose.all-in-one.containers.yml`) and the `containers` profile on top of the normal stack:
 
 - **vrt-host, cell-controller and vrt-provider move to the host network.** workerd reaches each tenant container's published port on `127.0.0.1`, so vrt-host cannot stay on the Compose bridge. Their internal ports (9090, 9091, 9493–9495, 19543) are bound on host loopback, and the cell ingress listens on `172.31.42.1:18080`, the gateway of the Compose bridge. Traefik reaches the cell through that address, and nothing on these ports is published on the public interface.
-- **One new service, `vrt-container-agent`,** is the only container that mounts `/var/run/docker.sock` and the only one with `NET_ADMIN`. It runs on the host network so it can manage per-tenant bridge firewall rules, and it starts with `--policy-runtime runsc` (or `runc` only with the dev flag).
+- **One new service, `vrt-container-agent`,** is the only container with `NET_ADMIN` and the only cell data-plane service that mounts `/var/run/docker.sock`. It runs on the host network so it can manage per-tenant bridge firewall rules, and it starts with `--policy-runtime runsc` (or `runc` only with the dev flag). Existing control-plane roles are a separate trust boundary: when their profiles are enabled, `git-runner` mounts the Docker socket to build images and `updater` mounts it to reconcile Compose. Neither has `NET_ADMIN`.
 - **A small loopback forwarder, `vrt-ingress-loopback`,** keeps the local ingress address of the default stack (`127.0.0.1:8080`, set by `VRT_BIND` and `VRT_PORT`) working by forwarding it to `172.31.42.1:18080`. The `plane-loopback` helper of the default stack is removed: it made the plane reachable on `127.0.0.1:8787` inside the cell's network namespace, and on the host network the plane's own published `127.0.0.1:8787` already serves that address (so leave `PLANE_BIND` at `127.0.0.1`, or set it to `0.0.0.0`).
 - **The cell's data-plane services on the Compose bridge (Redis, cell SQL, its follower, silo) get fixed addresses** (`172.31.42.241`–`.244`), so host-network services can reach them.
 - **Only the `containers` capability is turned on.** The all-in-one cell does not set up registry credentials, so it does not report `containerRegistryCredentials`: container images must be pullable without credentials, and a worker whose image declares registry credentials is refused with `VRT_CELL_CAPABILITY_MISSING`. Instance types and `max_instances` come with `containers` and need nothing extra.
 
 These trade-offs are the reason the feature is opt-in: the cell's control ports share the host's loopback, and the agent has root-equivalent access to Docker. Do not enable containers on a host that runs other workloads on those ports, or where you do not trust the cell operators with Docker.
+
+
+### Runtime split: tenant app versus platform proxy
+
+The Docker runtime requirement is precise:
+
+- tenant application containers must use the configured sandbox runtime, normally `runsc`;
+- the exact-digest platform egress proxy (`-proxy`) deliberately uses `runc`, because the current interceptor manipulates rtnetlink/netfilter in its network namespace and gVisor does not implement those host-netlink operations.
+
+This is not a loophole a tenant can use: the policy rewrites runtime itself and grants the host-runtime exception only to the exact pinned platform image digest in the exact workerd sidecar shape. A tenant image mimicking that shape still gets `runsc`. A correct verification therefore checks both halves rather than asserting that every `workerd-vrt-*` container uses one runtime.
 
 ### Turning it off (rollback)
 
