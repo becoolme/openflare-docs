@@ -25,7 +25,7 @@ of --version
 You can also build from source with Rust stable:
 
 ```sh
-cargo build --release -p vrt-local --bin of
+cargo build --release -p of-local --bin of
 install -m0755 target/release/of /usr/local/bin/of
 ```
 
@@ -111,13 +111,13 @@ Every control-plane command accepts `--profile <name>`. If you omit it, `of` use
 | `XDG_CONFIG_HOME`, `HOME` | config lookup | Fallback config locations (see above). |
 | `OF_PREFIX` | `install-of.sh` | Install prefix for the binary. |
 | `OF_BUNDLER` | `of deploy`, `of check`, `of build` | Explicit path to the `of-bundler` helper. Normally not needed: release binaries embed the bundler. |
-| `VRT_NODE_BIN` | config loading | Node.js binary used to evaluate `cloudflare.config.ts`/`.js` (default: `node` on `PATH`). |
-| `VRT_WORKERD_BIN`, `OF_WORKERD_BIN` | `--config-sandbox worker` | Path to a `workerd` binary used to evaluate config. |
-| `VRT_WORKERD` | `of dev` | Path to the `workerd` binary (the `--workerd` flag wins). |
-| `VRT_STUB_WORKERD` | `of dev --stub` | Path to `vrt-stub-workerd`. |
-| `VRT_CF_CONFIG_LOADER` | config loading | Override path to the config loader script. |
-| `VRT_CF_CONFIG_LOADER_TIMEOUT_MS` | config loading | Loader deadline (default 60000 ms, bounded to 100-600000). |
-| `VRT_CF_CONFIG_SANDBOX_TIMEOUT_MS` | `--config-sandbox worker` | Sandbox deadline (default 5000 ms, bounded to 100-30000). |
+| `OF_NODE_BIN` | config loading | Node.js binary used to evaluate `cloudflare.config.ts`/`.js` (default: `node` on `PATH`). |
+| `OF_WORKERD_BIN`, `OF_WORKERD_BIN` | `--config-sandbox worker` | Path to a `workerd` binary used to evaluate config. |
+| `OF_WORKERD` | `of dev` | Path to the `workerd` binary (the `--workerd` flag wins). |
+| `OF_STUB_WORKERD` | `of dev --stub` | Path to `of-stub-workerd`. |
+| `OF_CF_CONFIG_LOADER` | config loading | Override path to the config loader script. |
+| `OF_CF_CONFIG_LOADER_TIMEOUT_MS` | config loading | Loader deadline (default 60000 ms, bounded to 100-600000). |
+| `OF_CF_CONFIG_SANDBOX_TIMEOUT_MS` | `--config-sandbox worker` | Sandbox deadline (default 5000 ms, bounded to 100-30000). |
 | `RUST_LOG` | all | Log filter for the CLI's own logging (default `info`). |
 
 ## Exit codes
@@ -168,7 +168,7 @@ With no `--root` and no `--url`, `of deploy` deploys through the control plane s
 | `--var KEY:VALUE` | Override or add a variable. Repeatable. The value is always a string. The key must not be empty. |
 | `--name <n>` | Override the worker name from the config. Must be a valid worker name (lowercase letters, digits and `-`, 1-63 characters, starting with a letter or digit). |
 | `--tag <t>` | Attach a human-readable tag to the version (at most 128 UTF-16 code units). Visible to the worker through the version-metadata binding. An empty tag means untagged. |
-| `--config-sandbox node\|worker` | How a `cloudflare.config.*` file is evaluated: `node` (default; a restricted child process, not a sandbox) or `worker` (a workerd dynamic worker with no host filesystem or network; needs `VRT_WORKERD_BIN`). |
+| `--config-sandbox node\|worker` | How a `cloudflare.config.*` file is evaluated: `node` (default; a restricted child process, not a sandbox) or `worker` (a workerd dynamic worker with no host filesystem or network; needs `OF_WORKERD_BIN`). |
 | `--dry-run` | Gather and validate the project and print a JSON summary; nothing is sent. |
 
 `--preview` is accepted by the parser, but a control-plane deploy rejects it (`control-plane deploy does not support --preview yet`).
@@ -211,7 +211,7 @@ Rules and refusals worth knowing:
 - Wrangler `[vars]` keep their types: strings stay plain vars, while numbers, booleans, null, arrays and objects become typed JSON variables (at most 16 KiB each when encoded).
 - If a worker config declares no `vars`, the version inherits the vars currently stored for the worker (so values set in the console are not wiped). Once the config declares vars, the config is authoritative for the whole set.
 
-Cloudflare configuration keys that OpenFlare does not implement fail the deploy with `VRT_CONFIG_UNSUPPORTED_FIELD`; see [Compatibility](/reference/compatibility/).
+Cloudflare configuration keys that OpenFlare does not implement fail the deploy with `OF_CONFIG_UNSUPPORTED_FIELD`; see [Compatibility](/reference/compatibility/).
 
 ### Hostnames
 

@@ -13,15 +13,15 @@ The commands for Postgres use the standard `pg_dump` and `psql` tools against th
 
 | State | Where it lives | Contains | Back up with |
 |---|---|---|---|
-| Control plane database | Volume `plane-db` (Postgres, database `vrt_plane`, user `vrt`) | Teams, workers, publications, versions, hostnames, variables, worker secret ciphertext, usage and reports | `pg_dump` |
+| Control plane database | Volume `plane-db` (Postgres, database `of_plane`, user `of`) | Teams, workers, publications, versions, hostnames, variables, worker secret ciphertext, usage and reports | `pg_dump` |
 | Worker bundles | Volume `plane-bundles` (`/data/bundles`, `PLANE_BUNDLE_DIR`) | Content-addressed, additive worker bundles | Volume archive |
 | Static assets | Volume `plane-assets` (`/data/assets`, `PLANE_ASSET_DIR`) | Static-deploy assets | Volume archive |
 | ACME state | Volume `traefik-acme` (`/acme/acme.json`) | ACME account key and issued certificates | Volume archive. Never delete it |
-| D1 data | Volume `cell-sql-data` | D1 SQLite databases and queue data served by `vrt-sql` | Stop the SQL services, then archive |
+| D1 data | Volume `cell-sql-data` | D1 SQLite databases and queue data served by `of-sql` | Stop the SQL services, then archive |
 | KV data | Volume `kv-data` (Redis, append-only file) | Tenant KV namespaces | Stop Redis, then archive |
 | R2 data | Volume `r2-data` (Silo, an S3-compatible store) | R2 buckets and objects | Stop Silo, then archive (or use an S3 mirror tool) |
 | Durable Object and Workflow data | Volumes `cell-data` and `cell-cc-data` | Runtime and controller data for the cell | Stop the cell services, then archive |
-| Cell configuration | Volume `cell-config` (`/etc/vrt`) | Rendered by `cell-init` at start | Regenerated. Archive only if you want an exact copy |
+| Cell configuration | Volume `cell-config` (`/etc/of`) | Rendered by `cell-init` at start | Regenerated. Archive only if you want an exact copy |
 | Updater job state | Volume `updater-state` (`/state`) | Job history and pre-upgrade `<job-id>-postgres.sql` dumps | Optional |
 | Operator configuration | `/var/lib/openflare` | `.env` (mode 0600), the `secrets/` directory, rendered Traefik config, `image-digests.txt` | File copy, preserving permissions |
 | Secrets | `PLANE_SECRETS_KEY`, `PLANE_SIGNING_SECRET`, `PLANE_ADMIN_TOKEN`, `CONSOLE_AUTH_PASSWORD` and others | See [Security](/operations/security/) | Part of the configuration copy, and also store the first two separately |
@@ -60,7 +60,7 @@ Treat this archive like a credential store. It contains the master secrets and t
 ### Back up
 
 ```bash
-$DC exec -T postgres pg_dump -U vrt -d vrt_plane | gzip > plane-$(date +%F-%H%M).sql.gz
+$DC exec -T postgres pg_dump -U of -d of_plane | gzip > plane-$(date +%F-%H%M).sql.gz
 ```
 
 This takes a consistent dump while the plane keeps running. The plane state is small. Protect the file, because it holds worker secret ciphertext.
@@ -74,11 +74,11 @@ Restore into an empty database of a matching OpenFlare version. A dump from a di
 $DC stop plane console
 
 # 2. Recreate an empty database
-$DC exec -T postgres psql -U vrt -d postgres -c 'DROP DATABASE IF EXISTS vrt_plane;'
-$DC exec -T postgres psql -U vrt -d postgres -c 'CREATE DATABASE vrt_plane;'
+$DC exec -T postgres psql -U of -d postgres -c 'DROP DATABASE IF EXISTS of_plane;'
+$DC exec -T postgres psql -U of -d postgres -c 'CREATE DATABASE of_plane;'
 
 # 3. Load the dump
-gunzip -c plane-2026-12-02-0300.sql.gz | $DC exec -T postgres psql -U vrt -d vrt_plane
+gunzip -c plane-2026-12-02-0300.sql.gz | $DC exec -T postgres psql -U of -d of_plane
 
 # 4. Start the plane again
 $DC up -d plane console
@@ -123,25 +123,25 @@ These stores are live databases or object stores. To get a consistent copy, stop
 
 | Data | Services to stop | Volume |
 |---|---|---|
-| D1 (SQLite) | `vrt-sql`, `vrt-sql-follower` | `cell-sql-data` |
+| D1 (SQLite) | `of-sql`, `of-sql-follower` | `cell-sql-data` |
 | KV (Redis) | `redis` | `kv-data` |
 | R2 (Silo) | `silo` | `r2-data` |
-| Durable Objects, Workflows and controller state | `vrt-host`, `cell-controller`, `vrt-provider` | `cell-data`, `cell-cc-data` |
+| Durable Objects, Workflows and controller state | `of-host`, `cell-controller`, `of-provider` | `cell-data`, `cell-cc-data` |
 
 Example for D1:
 
 ```bash
-$DC stop vrt-sql vrt-sql-follower
+$DC stop of-sql of-sql-follower
 docker run --rm -v openflare-all-in-one_cell-sql-data:/data:ro -v "$PWD":/backup alpine \
   tar -czpf /backup/cell-sql-data-$(date +%F).tar.gz -C /data .
-$DC up -d vrt-sql vrt-sql-follower
+$DC up -d of-sql of-sql-follower
 ```
 
 :::caution
 Stopping a data service interrupts every tenant worker that uses that binding for the duration of the archive. Schedule it in a maintenance window.
 :::
 
-Redis runs with the append-only file enabled and snapshotting disabled. The password for Redis is `REDIS_PASSWORD` in the env file. For the Silo object store, the root credentials are `VRT_R2_ACCESS_KEY` and `VRT_R2_SECRET_KEY`, which you must also keep in the configuration backup.
+Redis runs with the append-only file enabled and snapshotting disabled. The password for Redis is `REDIS_PASSWORD` in the env file. For the Silo object store, the root credentials are `OF_R2_ACCESS_KEY` and `OF_R2_SECRET_KEY`, which you must also keep in the configuration backup.
 
 To restore any of these, stop the same services, restore the archive into the (emptied) volume as shown above, and start the services again.
 

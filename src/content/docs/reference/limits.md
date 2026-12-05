@@ -14,7 +14,7 @@ Limits come from the runtime and the control plane. Values marked "default" can 
 | Subrequests per request | 50 | |
 | Concurrent outbound connections | 16 | |
 
-Wrangler `limits` supports only `cpu_ms` and `subrequests`; `memory_mb` is rejected. Declaring a non-default quota on a cell that does not report the `quotas` capability fails with `409` (`VRT_CAPABILITY_UNSUPPORTED`).
+Wrangler `limits` supports only `cpu_ms` and `subrequests`; `memory_mb` is rejected. Declaring a non-default quota on a cell that does not report the `quotas` capability fails with `409` (`OF_CAPABILITY_UNSUPPORTED`).
 
 ## WebSockets
 
@@ -45,9 +45,9 @@ Over capacity, the ingress answers `503` with `ws_capacity`. WebSocket hibernati
 
 | Limit | Default | Override |
 | --- | --- | --- |
-| Files per deployment | 20,000 | `VRT_ASSET_MAX_FILES` |
-| Size per file (runtime) | 25 MiB | `VRT_ASSET_MAX_FILE_BYTES` |
-| Total size guard | 512 MiB | `VRT_ASSET_MAX_TOTAL_BYTES` |
+| Files per deployment | 20,000 | `OF_ASSET_MAX_FILES` |
+| Size per file (runtime) | 25 MiB | `OF_ASSET_MAX_FILE_BYTES` |
+| Total size guard | 512 MiB | `OF_ASSET_MAX_TOTAL_BYTES` |
 
 Through the control plane, uploads are further limited to 8192 files, 8 MiB per object, a 1 MiB manifest, and a 512 MiB team quota.
 

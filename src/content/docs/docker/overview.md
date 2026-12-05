@@ -18,7 +18,7 @@ The Compose project is named `openflare-all-in-one` and is defined by `docker-co
 | Layer | Services | Always on? |
 | --- | --- | --- |
 | Control plane | `postgres`, `plane`, `console` | Yes |
-| Cell (worker runtime) | `cell-init` (one-shot), `vrt-host`, `cell-controller`, `plane-loopback`, `vrt-provider`, `vrt-sql`, `redis`, `silo`, `silo-init` (one-shot), `worker-dns` | Yes |
+| Cell (worker runtime) | `cell-init` (one-shot), `of-host`, `cell-controller`, `plane-loopback`, `of-provider`, `of-sql`, `redis`, `silo`, `silo-init` (one-shot), `worker-dns` | Yes |
 | Public TLS edge | `traefik` | Only with the `tls` profile |
 | In-panel updater | `updater` | Only with the `update` profile |
 | GitHub push deploy | `git-runner` (plus an ephemeral builder container it launches) | Only with the `gitdeploy` profile |

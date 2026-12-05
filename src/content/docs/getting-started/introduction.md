@@ -22,7 +22,7 @@ OpenFlare runs the real `workerd`, so JavaScript runtime APIs behave as they do 
 
 - **Drop-in**: same API and configuration; the only difference is where the data lives.
 - **Partial**: runs, with documented differences.
-- **Unsupported**: the configuration key is rejected at deploy time with a typed error (`VRT_CONFIG_UNSUPPORTED_FIELD`) rather than silently ignored.
+- **Unsupported**: the configuration key is rejected at deploy time with a typed error (`OF_CONFIG_UNSUPPORTED_FIELD`) rather than silently ignored.
 
 You can deploy projects that use wrangler configuration; OpenFlare normalizes it into a deployment manifest. Resource identifiers are minted by the platform: Cloudflare ids you put in a wrangler file (`database_id`, `bucket_name`, and so on) are treated as display names only.
 
@@ -33,7 +33,7 @@ You can deploy projects that use wrangler configuration; OpenFlare normalizes it
 | Workers (modules and service-worker syntax) | Runs on real `workerd` | Compatibility date and flags pass through to `workerd`. |
 | KV | Drop-in | Backed by Redis in the Docker deployment. `cacheTtl` is accepted but there is no edge cache tier. |
 | R2 | Partial | Objects, ranges, multipart, checksums. Conditional writes depend on the S3 backend. `jurisdiction` and `storage_class` are rejected. |
-| D1 | Partial | SQLite on `vrt-sql`, single writer. Optional read-only follower. Time Travel is an offline restore command. |
+| D1 | Partial | SQLite on `of-sql`, single writer. Optional read-only follower. Time Travel is an offline restore command. |
 | Durable Objects | Partial | SQLite and KV storage, alarms, RPC, WebSockets. No hibernation; `transferred_classes` is rejected in wrangler config. |
 | Queues | Partial | Producers, consumers, retries, delay, concurrency, dead-letter queues. No pull consumer. |
 | Cron Triggers | Drop-in | Five-field cron expressions; at-most-once delivery per worker, version and scheduled time. |
@@ -54,7 +54,7 @@ For the complete, authoritative matrix, see [Compatibility](/reference/compatibi
 
 ## What OpenFlare is not
 
-- **Not a global edge network.** One `vrt-host` is one ingress. There is no anycast, no edge cache tier and no Smart Placement (`placement` is ignored).
+- **Not a global edge network.** One `of-host` is one ingress. There is no anycast, no edge cache tier and no Smart Placement (`placement` is ignored).
 - **Not a hostile multi-tenant boundary.** The security model is a single trusted owner: run one control plane per trust domain, and keep management endpoints on a private network. Teams and member roles in the console control who can do what inside one installation; they do not make the installation safe to hand to mutually untrusting strangers.
 - **Not a scale-out cluster (yet).** The Docker deployment is one host running one cell. Kubernetes/k3s support is coming soon and is not covered by this documentation.
 - **Not a drop-in for every Cloudflare product.** Anything in the Unsupported row above fails at deploy time. Idle workers are frozen rather than kept warm, so the first request after a long idle period pays a wake-up cost.

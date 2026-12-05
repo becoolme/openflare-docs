@@ -39,17 +39,17 @@ The script generates random values for the secrets:
 | `POSTGRES_PASSWORD` | 16 |
 | `REDIS_PASSWORD` | 16 |
 | `OPENFLARE_UPDATER_TOKEN` | 32 |
-| `VRT_CACHE_PURGE_TOKEN` | 32 |
-| `VRT_R2_ACCESS_KEY` | 16 |
-| `VRT_R2_SECRET_KEY` | 32 |
-| `VRT_R2_BINDING_ACCESS_KEY` | 16 |
-| `VRT_R2_BINDING_SECRET_KEY` | 32 |
+| `OF_CACHE_PURGE_TOKEN` | 32 |
+| `OF_R2_ACCESS_KEY` | 16 |
+| `OF_R2_SECRET_KEY` | 32 |
+| `OF_R2_BINDING_ACCESS_KEY` | 16 |
+| `OF_R2_BINDING_SECRET_KEY` | 32 |
 
 It also:
 
 - sets `OPENFLARE_CONFIG_ROOT` to `.aio-config` inside the checkout;
-- writes `.aio-config/secrets/database_url` (`postgresql://vrt:<password>@postgres:5432/vrt_plane`, mode `0600`, in a `0700` directory; chowned to `1000:1000` when run as root, because the plane runs as that user);
-- adds commented hints for optional settings such as `COMPOSE_PROFILES`, `OPENFLARE_REGISTRY`, `OPENFLARE_IMAGE_TAG`, `VRT_BIND`, `CONSOLE_HOST` and `VRT_TLS_EMAIL`.
+- writes `.aio-config/secrets/database_url` (`postgresql://of:<password>@postgres:5432/of_plane`, mode `0600`, in a `0700` directory; chowned to `1000:1000` when run as root, because the plane runs as that user);
+- adds commented hints for optional settings such as `COMPOSE_PROFILES`, `OPENFLARE_REGISTRY`, `OPENFLARE_IMAGE_TAG`, `OF_BIND`, `CONSOLE_HOST` and `OF_TLS_EMAIL`.
 
 The generated `.env` contains every secret in plain text. Do not commit it. See [Configuration](/docker/configuration/) for every variable.
 
@@ -59,7 +59,7 @@ The generated `.env` contains every secret in plain text. Do not commit it. See 
 node scripts/all-in-one-setup.mjs --upgrade-env
 ```
 
-`--upgrade-env` adds keys that a newer release needs and your file lacks (`OPENFLARE_UPDATER_TOKEN`, `VRT_CACHE_PURGE_TOKEN`, the four `VRT_R2_*` keys, `OPENFLARE_CONFIG_ROOT` and a commented `COMPOSE_PROFILES`). Existing values are never rotated. It regenerates the `database_url` secret file from your existing `POSTGRES_PASSWORD`, and fails if that variable is missing.
+`--upgrade-env` adds keys that a newer release needs and your file lacks (`OPENFLARE_UPDATER_TOKEN`, `OF_CACHE_PURGE_TOKEN`, the four `OF_R2_*` keys, `OPENFLARE_CONFIG_ROOT` and a commented `COMPOSE_PROFILES`). Existing values are never rotated. It regenerates the `database_url` secret file from your existing `POSTGRES_PASSWORD`, and fails if that variable is missing.
 
 ## Step 2: choose the image version
 
@@ -106,8 +106,8 @@ Without `--env-file`, Compose reads `.env` from the compose file's directory. Co
 2. `plane` starts once Postgres is healthy.
 3. `console` starts once the plane has started.
 4. `cell-init` runs once the plane is healthy. It creates the cell, issues its pull token, renders the cell configuration and exits.
-5. `vrt-sql` and `vrt-host` start after `cell-init` completes.
-6. `cell-controller`, `plane-loopback` and `vrt-provider` attach to the host's network namespace and start after `vrt-host` is healthy.
+5. `of-sql` and `of-host` start after `cell-init` completes.
+6. `cell-controller`, `plane-loopback` and `of-provider` attach to the host's network namespace and start after `of-host` is healthy.
 7. With profiles: `traefik` after the console and host have started; `updater`; `git-runner` after the plane is healthy.
 
 `cell-init` runs on every `up`. It never overwrites existing files, so rerunning is safe, but it also means shared secrets are not rotated by re-running.
@@ -150,10 +150,10 @@ A second compose file, `docker-compose.all-in-one.dev.yml`, replaces the publish
 | `plane`, `cell-init` | `openflare-plane:local`, `openflare-cell-init:local` | the control repository |
 | `console` | `openflare-console:local` | the control repository |
 | `updater` | `openflare-updater:local` | the control repository |
-| `vrt-host` | `openflare-cell-host:local` | the runtime repository |
+| `of-host` | `openflare-cell-host:local` | the runtime repository |
 | `cell-controller` | `openflare-cell-controller:local` | the runtime repository |
-| `vrt-provider` | `openflare-cell-provider:local` | the runtime repository |
-| `vrt-sql`, `vrt-sql-follower` | `openflare-cell-sql:local` | the runtime repository |
+| `of-provider` | `openflare-cell-provider:local` | the runtime repository |
+| `of-sql`, `of-sql-follower` | `openflare-cell-sql:local` | the runtime repository |
 
 The git runner has no local build; with `gitdeploy` it still uses the published image.
 
@@ -162,13 +162,13 @@ The runtime (Rust) images build from a second repository checked out next to the
 ```bash
 git clone https://github.com/becoolme/openflare.git ../openflare
 git -C ../openflare checkout "$(cat OPENFLARE_CONTRACT_REV)"
-node scripts/vrt-fetch-workerd.mjs --arch linux-x64     # or linux-arm64
+node scripts/of-fetch-workerd.mjs --arch linux-x64     # or linux-arm64
 export WORKERD_SHA256=<value printed by the previous command>
 docker compose -f docker-compose.all-in-one.yml \
   -f docker-compose.all-in-one.dev.yml up -d --build
 ```
 
-`vrt-fetch-workerd.mjs` prints the checksum of the downloaded `workerd` binary; export it as `WORKERD_SHA256` before building. Instead of repeating `-f` flags, you can set `COMPOSE_FILE=docker-compose.all-in-one.yml:docker-compose.all-in-one.dev.yml` in your shell.
+`of-fetch-workerd.mjs` prints the checksum of the downloaded `workerd` binary; export it as `WORKERD_SHA256` before building. Instead of repeating `-f` flags, you can set `COMPOSE_FILE=docker-compose.all-in-one.yml:docker-compose.all-in-one.dev.yml` in your shell.
 
 ## Stopping and removing
 

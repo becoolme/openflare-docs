@@ -31,7 +31,7 @@ The all-in-one Compose stack uses separate networks so that a compromised tenant
 | Network | Members | Purpose |
 |---|---|---|
 | `backend` (internal, no outbound traffic) | `postgres`, `plane`, `console`, `cell-init` | Control-plane persistence. The cell data plane cannot reach Postgres, so a tenant that escapes into the host container still cannot touch the database |
-| `default` (pinned subnet `VRT_NET_SUBNET`, default 172.31.42.0/24) | Traefik, the cell services, Redis, Silo | The data plane. Traefik is pinned to `VRT_TRAEFIK_IP` (default 172.31.42.250), and `VRT_TRUSTED_CIDR` (default 172.31.42.250/32) limits who may set forwarded-for headers |
+| `default` (pinned subnet `OF_NET_SUBNET`, default 172.31.42.0/24) | Traefik, the cell services, Redis, Silo | The data plane. Traefik is pinned to `OF_TRAEFIK_IP` (default 172.31.42.250), and `OF_TRUSTED_CIDR` (default 172.31.42.250/32) limits who may set forwarded-for headers |
 | `updatectl` | `console`, `updater` | The only path to the updater. No tenant container joins it |
 | `gitdeploy` | `plane`, `git-runner` | The only path to the git runner. No tenant container joins it |
 
@@ -40,7 +40,7 @@ Other containment decisions:
 - Postgres credentials are required. There is no default user and password.
 - Redis requires a password (`REDIS_PASSWORD`), because every tenant KV namespace lives there. Allowed characters are letters, digits and `.`, `_`, `~`, `-`.
 - Traefik is configured from files only. It never has access to the Docker socket, directly or through a socket proxy.
-- Published host ports bind to loopback by default: `VRT_BIND` and `VRT_PORT` (127.0.0.1:8080), `CONSOLE_BIND` (127.0.0.1:8788), `PLANE_BIND` (127.0.0.1:8787). Only Traefik's `VRT_TLS_BIND` ports 80 and 443 face the network. Setting any `*_BIND` to `0.0.0.0` is an explicit opt-out.
+- Published host ports bind to loopback by default: `OF_BIND` and `OF_PORT` (127.0.0.1:8080), `CONSOLE_BIND` (127.0.0.1:8788), `PLANE_BIND` (127.0.0.1:8787). Only Traefik's `OF_TLS_BIND` ports 80 and 443 face the network. Setting any `*_BIND` to `0.0.0.0` is an explicit opt-out.
 
 ### Transport security
 
@@ -74,7 +74,7 @@ If the host sits behind a cloud firewall, allow only 80 and 443 inbound. Keep SS
 | `CONSOLE_AUTH_PASSWORD` | Console administrator password | 16 characters |
 | `OPENFLARE_UPDATER_TOKEN` | Console to updater bearer token (only with the `update` profile) | n/a |
 | `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | Database and KV passwords | n/a |
-| `VRT_R2_ACCESS_KEY`, `VRT_R2_SECRET_KEY` | Silo root credentials | n/a |
+| `OF_R2_ACCESS_KEY`, `OF_R2_SECRET_KEY` | Silo root credentials | n/a |
 
 The installer generates all of these. They are mounted into containers as **files** through Compose secrets (the `<NAME>_FILE` convention), not as environment variables, so they do not appear in `docker inspect` output or in `/proc/1/environ`. A missing value fails closed at startup.
 

@@ -20,7 +20,7 @@ Secrets Store is **Partial**, not Unsupported: the binding type, plane routes, C
 
 ### Cell capabilities
 
-Some features depend on what the cell advertises. A request for an unadvertised feature returns `409` with `VRT_CELL_CAPABILITY_MISSING`.
+Some features depend on what the cell advertises. A request for an unadvertised feature returns `409` with `OF_CELL_CAPABILITY_MISSING`.
 
 | Capability | Gates |
 | --- | --- |
@@ -33,7 +33,7 @@ Some features depend on what the cell advertises. A request for an unadvertised 
 
 ### Pinned runtime
 
-`GET /api/v1/worker-compatibility` returns the pinned `workerd` version, the newest accepted `compatibility_date` (`maxDate`), the maximum number of explicit flags per version (`maxFlags`) and the list of supported flags. A version with an invalid date, too many flags, an unsupported flag or conflicting flags is rejected with `VRT_COMPATIBILITY_DATE_INVALID`, `VRT_COMPATIBILITY_FLAGS_LIMIT`, `VRT_COMPATIBILITY_FLAG_UNSUPPORTED` or `COMPAT_FLAG_CONFLICT`. Query the endpoint on your installation for the current values.
+`GET /api/v1/worker-compatibility` returns the pinned `workerd` version, the newest accepted `compatibility_date` (`maxDate`), the maximum number of explicit flags per version (`maxFlags`) and the list of supported flags. A version with an invalid date, too many flags, an unsupported flag or conflicting flags is rejected with `OF_COMPATIBILITY_DATE_INVALID`, `OF_COMPATIBILITY_FLAGS_LIMIT`, `OF_COMPATIBILITY_FLAG_UNSUPPORTED` or `COMPAT_FLAG_CONFLICT`. Query the endpoint on your installation for the current values.
 
 ## Wrangler configuration
 
@@ -41,7 +41,7 @@ Supported keys include `name`, `main`, `compatibility_date`, `compatibility_flag
 
 Accepted and ignored: `account_id`, `workers_dev`, `send_metrics`, `keep_vars`, `build`, `alias`, `tsconfig`, `preserve_file_names`, `upload_source_maps`, `cwd`, `config`, `placement`.
 
-Rejected with `VRT_CONFIG_UNSUPPORTED_FIELD`: `ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes. `[[containers]]` is accepted only in the subset described in [Containers](/guides/containers/#worker-configuration).
+Rejected with `OF_CONFIG_UNSUPPORTED_FIELD`: `ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes. `[[containers]]` is accepted only in the subset described in [Containers](/guides/containers/#worker-configuration).
 
 ## Behavior differences
 

@@ -16,11 +16,11 @@ OpenFlare runs the real `workerd` runtime and reads wrangler-style config, so mo
 
 ## Step 1: Audit (read-only)
 
-Find the config file. `of` reads, in precedence order: `vrt.toml`, `cloudflare.config.ts`, `cloudflare.config.js`, `wrangler.json`, `wrangler.jsonc`, `wrangler.toml`. `wrangler.config.ts/js` is never executed and fails closed.
+Find the config file. `of` reads, in precedence order: `of.toml`, `cloudflare.config.ts`, `cloudflare.config.js`, `wrangler.json`, `wrangler.jsonc`, `wrangler.toml`. `wrangler.config.ts/js` is never executed and fails closed.
 
 Report every hit against these lists.
 
-Rejected keys (deploy fails with `VRT_CONFIG_UNSUPPORTED_FIELD`): `ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `containers`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes.
+Rejected keys (deploy fails with `OF_CONFIG_UNSUPPORTED_FIELD`): `ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `containers`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes.
 
 Accepted and ignored (safe to leave): `account_id`, `workers_dev`, `send_metrics`, `keep_vars`, `build`, `alias`, `tsconfig`, `preserve_file_names`, `upload_source_maps`, `cwd`, `config`, `placement`. Note that `build` is not executed: if the project needs a build step, it must run before `of deploy`.
 
@@ -103,9 +103,9 @@ Do not perform these yourself. Give the user the sequence: lower DNS TTL ahead o
 
 | Error | Meaning |
 | --- | --- |
-| `VRT_CONFIG_UNSUPPORTED_FIELD` | A rejected key. Remove it or report a blocker. |
-| `VRT_COMPATIBILITY_DATE_INVALID`, `VRT_COMPATIBILITY_FLAG_UNSUPPORTED`, `VRT_COMPATIBILITY_FLAGS_LIMIT`, `COMPAT_FLAG_CONFLICT` | Date newer than `maxDate`, or flag problems. Query `/api/v1/worker-compatibility`. |
-| `409` + `VRT_CELL_CAPABILITY_MISSING` | The cell does not advertise a required capability. |
-| `VRT_HOSTNAME_NOT_ALLOWED` | Reserved label or hostname outside the configured base domain. |
+| `OF_CONFIG_UNSUPPORTED_FIELD` | A rejected key. Remove it or report a blocker. |
+| `OF_COMPATIBILITY_DATE_INVALID`, `OF_COMPATIBILITY_FLAG_UNSUPPORTED`, `OF_COMPATIBILITY_FLAGS_LIMIT`, `COMPAT_FLAG_CONFLICT` | Date newer than `maxDate`, or flag problems. Query `/api/v1/worker-compatibility`. |
+| `409` + `OF_CELL_CAPABILITY_MISSING` | The cell does not advertise a required capability. |
+| `OF_HOSTNAME_NOT_ALLOWED` | Reserved label or hostname outside the configured base domain. |
 | Deploy fails on missing resource | Config id does not match a resource created on OpenFlare. |
 | Deploy fails on a secret | Declared secret has no value. |

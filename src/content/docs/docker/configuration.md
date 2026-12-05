@@ -44,7 +44,7 @@ Rules applied by the plane when it reads a secret named `<NAME>`:
 
 The three push-deploy sources are optional. When push deploy is off they point at an empty placeholder file shipped in the repository, and the plane treats the feature as disabled.
 
-Some values are still passed as plain environment variables because the underlying images expect them: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `VRT_CACHE_PURGE_TOKEN`, `VRT_R2_ACCESS_KEY`, `VRT_R2_SECRET_KEY`, `VRT_R2_BINDING_ACCESS_KEY`, `VRT_R2_BINDING_SECRET_KEY`, and `OPENFLARE_UPDATER_TOKEN` for the console. Protect the env file accordingly: mode `0600`, never committed, never in a shared location.
+Some values are still passed as plain environment variables because the underlying images expect them: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `OF_CACHE_PURGE_TOKEN`, `OF_R2_ACCESS_KEY`, `OF_R2_SECRET_KEY`, `OF_R2_BINDING_ACCESS_KEY`, `OF_R2_BINDING_SECRET_KEY`, and `OPENFLARE_UPDATER_TOKEN` for the console. Protect the env file accordingly: mode `0600`, never committed, never in a shared location.
 
 ### Minimum lengths and format
 
@@ -75,32 +75,32 @@ These are read by Compose itself. They are optional unless stated.
 | `PLANE_RESERVED_WORKER_LABELS` | `console,api,www,mail,smtp,imap,pop,auth,admin,status,traefik,dashboard,hooks` | Single-label names workers may not claim. |
 | `PLANE_BIND` | `127.0.0.1` | Host address the plane port (8787) binds to. |
 | `CONSOLE_BIND` | `127.0.0.1` | Host address the console port (8788) binds to. |
-| `VRT_BIND` | `127.0.0.1` | Host address the edge HTTP port binds to. |
-| `VRT_PORT` | `8080` | Host port of the edge HTTP listener (container port stays 8080). |
-| `VRT_TLS_BIND` | `0.0.0.0` | Host address Traefik binds ports 80 and 443 to. |
+| `OF_BIND` | `127.0.0.1` | Host address the edge HTTP port binds to. |
+| `OF_PORT` | `8080` | Host port of the edge HTTP listener (container port stays 8080). |
+| `OF_TLS_BIND` | `0.0.0.0` | Host address Traefik binds ports 80 and 443 to. |
 | `WORKERS_DNS_PORT` | `15353` | Host port (loopback only) of the local worker DNS service. |
 | `OPENFLARE_DNS_COREFILE` | `./contrib/worker-dns/Corefile` | CoreDNS configuration for the worker DNS service. |
-| `VRT_UID`, `VRT_GID` | `10001` | User and group the cell services run as. |
-| `VRT_NET_SUBNET` | `172.31.42.0/24` | Subnet of the default network. |
-| `VRT_TRAEFIK_IP` | `172.31.42.250` | Fixed address of Traefik on the default network. |
+| `OF_UID`, `OF_GID` | `10001` | User and group the cell services run as. |
+| `OF_NET_SUBNET` | `172.31.42.0/24` | Subnet of the default network. |
+| `OF_TRAEFIK_IP` | `172.31.42.250` | Fixed address of Traefik on the default network. |
 | `S3_IMAGE` | `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` | Object storage image. |
 | `TRAEFIK_IMAGE` | `traefik:v3.7.20` | Traefik image. |
 | `OPENFLARE_CELL_CONTROLLER_IMAGE`, `OPENFLARE_PROVIDER_IMAGE` | `<registry>/openflare-cell-controller:<tag>` and `<registry>/openflare-provider:<tag>` | Override the cell controller and provider images. |
 
 :::caution
-Binding `PLANE_BIND`, `CONSOLE_BIND` or `VRT_BIND` to a non-loopback address exposes an unencrypted port. The console is protected only by its basic-auth password. On a public host, keep them on loopback and use the TLS profile. See [Security](/operations/security/).
+Binding `PLANE_BIND`, `CONSOLE_BIND` or `OF_BIND` to a non-loopback address exposes an unencrypted port. The console is protected only by its basic-auth password. On a public host, keep them on loopback and use the TLS profile. See [Security](/operations/security/).
 :::
 
-The installer's env file does not contain the bind, port, subnet or Traefik IP variables; they are optional overrides you can add yourself. If you change `VRT_TRAEFIK_IP` or `VRT_NET_SUBNET`, also review `VRT_TRUSTED_CIDR` (below), whose default is the default Traefik address.
+The installer's env file does not contain the bind, port, subnet or Traefik IP variables; they are optional overrides you can add yourself. If you change `OF_TRAEFIK_IP` or `OF_NET_SUBNET`, also review `OF_TRUSTED_CIDR` (below), whose default is the default Traefik address.
 
 ## Database and queue (postgres, redis)
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `POSTGRES_PASSWORD` | yes | Password of the `vrt` database user. Must match the password inside the `database_url` secret file. |
+| `POSTGRES_PASSWORD` | yes | Password of the `of` database user. Must match the password inside the `database_url` secret file. |
 | `REDIS_PASSWORD` | yes | Password for Redis. Restricted character set, see above. |
 
-The database user is `vrt` and the database is `vrt_plane`. These names are fixed.
+The database user is `of` and the database is `of_plane`. These names are fixed.
 
 ## Plane
 
@@ -149,32 +149,32 @@ The plane application also understands the settings below, but the all-in-one co
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VRT_CELL_ID` | `local` | Identifier of the cell created in the plane. |
-| `VRT_TRUSTED_CIDR` | `172.31.42.250/32` | Address range treated as the trusted proxy (the default Traefik address). |
+| `OF_CELL_ID` | `local` | Identifier of the cell created in the plane. |
+| `OF_TRUSTED_CIDR` | `172.31.42.250/32` | Address range treated as the trusted proxy (the default Traefik address). |
 | `OPENFLARE_CLOUDFLARE_EDGE_MODE` | `dns-only` | `dns-only`, `proxied` or `mixed`. Controls whether Cloudflare's proxy sits in front of the edge. |
 | `OPENFLARE_TRAEFIK_TRUSTED_IPS` | empty | Cloudflare address ranges Traefik trusts for forwarded headers. Must be empty in `dns-only` and set in `proxied` or `mixed`. |
-| `VRT_R2_BUCKET` | `vrt-r2` | Name of the object-storage bucket. |
+| `OF_R2_BUCKET` | `of-r2` | Name of the object-storage bucket. |
 
 ### Edge host, controller and provider
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VRT_CACHE_PURGE_TOKEN` | required | Token authorising cache purge calls. |
-| `VRT_CACHE_UPPER_URL` | empty | Optional upstream cache URL for the edge host. |
-| `VRT_KVROCKS_URL` | `redis://:${REDIS_PASSWORD}@redis:6379` | Key-value store URL used by the controller and provider. |
-| `VRT_R2_BINDING_ACCESS_KEY` | required | Access key given to workers' object-storage bindings. |
-| `VRT_R2_BINDING_SECRET_KEY` | required | Secret key for the same. |
+| `OF_CACHE_PURGE_TOKEN` | required | Token authorising cache purge calls. |
+| `OF_CACHE_UPPER_URL` | empty | Optional upstream cache URL for the edge host. |
+| `OF_KVROCKS_URL` | `redis://:${REDIS_PASSWORD}@redis:6379` | Key-value store URL used by the controller and provider. |
+| `OF_R2_BINDING_ACCESS_KEY` | required | Access key given to workers' object-storage bindings. |
+| `OF_R2_BINDING_SECRET_KEY` | required | Secret key for the same. |
 
 ### Object storage (silo)
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `VRT_R2_ACCESS_KEY` | yes | Root access key of the storage service. |
-| `VRT_R2_SECRET_KEY` | yes | Root secret key of the storage service. |
-| `VRT_R2_BUCKET` | no (`vrt-r2`) | Bucket created at start-up. |
+| `OF_R2_ACCESS_KEY` | yes | Root access key of the storage service. |
+| `OF_R2_SECRET_KEY` | yes | Root secret key of the storage service. |
+| `OF_R2_BUCKET` | no (`of-r2`) | Bucket created at start-up. |
 | `S3_IMAGE` | no | Image override. |
 
-The two `VRT_R2_BINDING_*` keys are a separate, restricted identity created by `silo-init`. Keep them different from the root keys.
+The two `OF_R2_BINDING_*` keys are a separate, restricted identity created by `silo-init`. Keep them different from the root keys.
 
 ## Edge (Traefik, public TLS)
 
@@ -189,7 +189,7 @@ These apply to the `tls` profile and are written by the installer.
 | `OPENFLARE_CONSOLE_HOST`, `CONSOLE_HOST` | Console hostname (same value in both keys). |
 | `OPENFLARE_API_HOST`, `PLANE_API_HOST` | Optional API hostname. |
 | `OPENFLARE_PUBLIC_IPV4` | Public IPv4 address detected or supplied. |
-| `OPENFLARE_ACME_EMAIL`, `VRT_TLS_EMAIL` | Certificate contact address. |
+| `OPENFLARE_ACME_EMAIL`, `OF_TLS_EMAIL` | Certificate contact address. |
 | `OPENFLARE_ACME_CA_SERVER` | ACME directory URL. |
 | `OPENFLARE_ACME_CA_CERTIFICATES`, `OPENFLARE_ACME_CA_SERVER_NAME` | Optional, for a private ACME server. |
 | `TRAEFIK_LOG_LEVEL` | `DEBUG`, `INFO`, `WARN` or `ERROR`. |

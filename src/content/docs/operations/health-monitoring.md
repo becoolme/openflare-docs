@@ -41,13 +41,13 @@ Compose defines healthchecks for the long-running services. Read them with `dock
 
 | Service | What the healthcheck verifies |
 |---|---|
-| `postgres` | `pg_isready -U vrt -d vrt_plane` |
+| `postgres` | `pg_isready -U of -d of_plane` |
 | `plane` | The process answers `/healthz` |
 | `updater` | The process answers `:8790/healthz` |
-| `vrt-host` | The runtime supervisor is up, its metrics socket on 127.0.0.1:9494 answers, and a live `workerd` child exists (start period 20 s, up to 24 retries) |
-| `cell-controller` | Its health listener on 127.0.0.1:9090 answers (it shares the network namespace of `vrt-host`) |
-| `vrt-provider` | Its Postgres-protocol proxy listener on 127.0.0.1:19543 answers |
-| `vrt-sql` | The D1 data-plane service listens on port 8082 |
+| `of-host` | The runtime supervisor is up, its metrics socket on 127.0.0.1:9494 answers, and a live `workerd` child exists (start period 20 s, up to 24 retries) |
+| `cell-controller` | Its health listener on 127.0.0.1:9090 answers (it shares the network namespace of `of-host`) |
+| `of-provider` | Its Postgres-protocol proxy listener on 127.0.0.1:19543 answers |
+| `of-sql` | The D1 data-plane service listens on port 8082 |
 | `redis` | `redis-cli ping` |
 | `silo` | `curl -fs http://127.0.0.1:9000/minio/health/live` |
 
@@ -55,7 +55,7 @@ Notes:
 
 - `cell-init` and `silo-init` are one-shot containers. They are expected to be in the `exited (0)` state after a successful start. An exit code other than 0 is a failure.
 - `traefik` has no Compose healthcheck. The installer verifies the edge by probing it over HTTPS instead (see [TLS certificates](/docker/tls-certificates/)). To check it yourself, request the console health endpoint over HTTPS.
-- `plane-loopback` is a small socat relay that shares the network namespace of `vrt-host`. If it is down, the cell cannot reach the plane on loopback.
+- `plane-loopback` is a small socat relay that shares the network namespace of `of-host`. If it is down, the cell cannot reach the plane on loopback.
 
 Quick overall check:
 
@@ -75,7 +75,7 @@ docker compose --env-file /var/lib/openflare/.env -f docker-compose.all-in-one.y
 
 # One service
 docker compose --env-file /var/lib/openflare/.env -f docker-compose.all-in-one.yml logs --tail=200 plane
-docker compose --env-file /var/lib/openflare/.env -f docker-compose.all-in-one.yml logs --tail=200 vrt-host cell-controller
+docker compose --env-file /var/lib/openflare/.env -f docker-compose.all-in-one.yml logs --tail=200 of-host cell-controller
 ```
 
 Services most useful during an incident:
@@ -84,7 +84,7 @@ Services most useful during an incident:
 |---|---|
 | `plane` | Boot (schema apply, signing key id and public key), cell channel requests, publication and retention activity |
 | `cell-controller` | Whether the cell fetches desired state, applies it and acknowledges it, and the metrics push |
-| `vrt-host` | Per-request platform errors for tenant workers |
+| `of-host` | Per-request platform errors for tenant workers |
 | `traefik` | TLS and routing problems at the edge, ACME activity |
 | `cell-init` | One-time cell bootstrap output, including rendering the trusted signing key |
 | `updater` | Upgrade job progress (the same lines the console Settings page shows) |
@@ -93,7 +93,7 @@ Compose does not rotate logs by itself. Configure the Docker daemon's default lo
 
 ### Platform error codes
 
-Requests to tenant workers that fail inside the runtime are logged by `vrt-host` with a platform code. Use them to tell platform faults from application faults.
+Requests to tenant workers that fail inside the runtime are logged by `of-host` with a platform code. Use them to tell platform faults from application faults.
 
 | Code | HTTP status | Meaning |
 |---|---|---|
@@ -118,7 +118,7 @@ Requests to tenant workers that fail inside the runtime are logged by `vrt-host`
 
 The `cell-controller` collects a report every 30 seconds by default. It scrapes the runtime's loopback Prometheus metrics, asks the SQL service for D1 and queue statistics, lists Workflow and Durable Object instances, and pushes one document to the plane. The plane stores it idempotently, so a retried push never double counts. The console reads these stored reports.
 
-The runtime's own Prometheus endpoints (`vrt-host` on port 9494, `vrt-provider` on 9493, `vrt-sql` on 9492) are internal to the cell. In the all-in-one Compose stack they are not published to the host. You can scrape them only by joining your own container to the cell's network or by running a scraper inside that network. This is not a supported turnkey setup.
+The runtime's own Prometheus endpoints (`of-host` on port 9494, `of-provider` on 9493, `of-sql` on 9492) are internal to the cell. In the all-in-one Compose stack they are not published to the host. You can scrape them only by joining your own container to the cell's network or by running a scraper inside that network. This is not a supported turnkey setup.
 
 ### Console and API views
 
@@ -137,12 +137,12 @@ If you do scrape the runtime, these series are the most useful:
 
 | Metric | Meaning |
 |---|---|
-| `vrt_host_hibernate_total` | Tenant processes hibernated |
-| `vrt_host_wake_total{source}` | Wake-ups by source |
-| `vrt_host_wake_seconds` | Wake latency histogram |
-| `vrt_host_ws_session_end_total{reason}` | WebSocket session ends by reason (`reattach_failed`, `replay_overflow` and `wake_failed` are faults) |
-| `vrt_cell_d1_promote_total{outcome}` | D1 promotion results (`failed` is a fault) |
-| `vrt_cell_do_alarm_wake_total{outcome}` | Durable Object alarm wake results |
+| `of_host_hibernate_total` | Tenant processes hibernated |
+| `of_host_wake_total{source}` | Wake-ups by source |
+| `of_host_wake_seconds` | Wake latency histogram |
+| `of_host_ws_session_end_total{reason}` | WebSocket session ends by reason (`reattach_failed`, `replay_overflow` and `wake_failed` are faults) |
+| `of_cell_d1_promote_total{outcome}` | D1 promotion results (`failed` is a fault) |
+| `of_cell_do_alarm_wake_total{outcome}` | Durable Object alarm wake results |
 
 ## Retention of observability data
 
@@ -168,11 +168,11 @@ These are the conditions that matter for an operator. Build them with whatever u
 | Console unreachable | External check of `https://<console-host>/console-healthz` | Operators and the upgrade flow lose access |
 | Plane unhealthy | `docker compose ps` shows `plane` not healthy, or `/healthz` fails | No new publications, cells cannot renew snapshots |
 | Plane down for a long time | Plane down approaching 24 hours | Cells serve the last accepted snapshot for up to 24 hours and then fail closed. The plane is not on the tenant request path, but it must come back inside that window |
-| `vrt-host` or `cell-controller` unhealthy or restarting | Compose health state, restart count | Tenant traffic is affected |
+| `of-host` or `cell-controller` unhealthy or restarting | Compose health state, restart count | Tenant traffic is affected |
 | Edge certificate expiry | Certificate `notAfter` on the console host and a tenant host | A failed ACME renewal breaks HTTPS. Traefik renews automatically, so an expiry alert means renewal is failing |
 | Disk space on the Docker data directory | Host disk monitoring | Postgres, volumes and logs all live there |
 | Postgres unhealthy | `postgres` healthcheck | Control plane cannot work |
-| Repeated 5xx with platform codes | `vrt-host` logs | See the error code table above |
+| Repeated 5xx with platform codes | `of-host` logs | See the error code table above |
 | Backup age | Your backup job | See [Backups](/operations/backups/) |
 | Cell not acknowledging | `cell-controller` and `plane` logs, or a stuck deployment | See [Troubleshooting](/operations/troubleshooting/) |
 

@@ -76,7 +76,7 @@ Resources such as KV, D1, queues and Hyperdrive have their own team-scoped route
 
 ### Capabilities
 
-Some routes need the cell to advertise a capability and otherwise return `409` with `VRT_CELL_CAPABILITY_MISSING` (cache purge returns `409` when `cachePurge` is missing). The capabilities are `cachePurge`, `secretsStore`, `workflows`, `workflowsCrossWorker`, `quotas`, `quotasOutboundConnections`, `storagePurge`, `vectorizePurge` and `jsonBindings`.
+Some routes need the cell to advertise a capability and otherwise return `409` with `OF_CELL_CAPABILITY_MISSING` (cache purge returns `409` when `cachePurge` is missing). The capabilities are `cachePurge`, `secretsStore`, `workflows`, `workflowsCrossWorker`, `quotas`, `quotasOutboundConnections`, `storagePurge`, `vectorizePurge` and `jsonBindings`.
 
 ### Publishing
 
@@ -84,7 +84,7 @@ Some routes need the cell to advertise a capability and otherwise return `409` w
 
 ### Version body
 
-`deploy` and `deploy-source` accept version fields such as `bundleSha256`, `bundleBytes`, `mainModule`, `modules`, `compatibilityDate`, `compatibilityFlags`, `crons`, `quotas`, `vars`, `bindings`, `queueConsumers`, `tailConsumers`, `streamingTailConsumers`, `versionMetadata`, `observability`, `cache`, `exportedClassNames`, `durableObjectClasses`, `assetsRouting` and `assetsRunWorkerFirst`. Errors you may see include `VRT_BUNDLE_NOT_UPLOADED` and `VRT_BUNDLE_SIZE_MISMATCH` (`409`), `VRT_COMPATIBILITY_DATE_INVALID`, `VRT_COMPATIBILITY_FLAGS_LIMIT`, `VRT_COMPATIBILITY_FLAG_UNSUPPORTED` and `COMPAT_FLAG_CONFLICT`. `GET /worker-compatibility` returns the pinned runtime's `workerdVersion`, `maxDate`, `maxFlags`, `flags` and `conflicts`.
+`deploy` and `deploy-source` accept version fields such as `bundleSha256`, `bundleBytes`, `mainModule`, `modules`, `compatibilityDate`, `compatibilityFlags`, `crons`, `quotas`, `vars`, `bindings`, `queueConsumers`, `tailConsumers`, `streamingTailConsumers`, `versionMetadata`, `observability`, `cache`, `exportedClassNames`, `durableObjectClasses`, `assetsRouting` and `assetsRunWorkerFirst`. Errors you may see include `OF_BUNDLE_NOT_UPLOADED` and `OF_BUNDLE_SIZE_MISMATCH` (`409`), `OF_COMPATIBILITY_DATE_INVALID`, `OF_COMPATIBILITY_FLAGS_LIMIT`, `OF_COMPATIBILITY_FLAG_UNSUPPORTED` and `COMPAT_FLAG_CONFLICT`. `GET /worker-compatibility` returns the pinned runtime's `workerdVersion`, `maxDate`, `maxFlags`, `flags` and `conflicts`.
 
 ### Variables
 
