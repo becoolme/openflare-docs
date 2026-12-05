@@ -68,6 +68,7 @@ The install directory, config root and env file must not be `/` and must not be 
 | `--create-dns`, `--create-dns-records` | `OPENFLARE_CREATE_DNS_RECORDS=1` | boolean | `0` | Let the installer create the wildcard A record in Cloudflare when it is missing or wrong. It asks you to type `yes` first. It does not modify the exact console, API or webhook records. |
 | `--no-create-dns-records` | `OPENFLARE_CREATE_DNS_RECORDS=0` | boolean | n/a | Turn record creation off. |
 | `--skip-dns-check` | `OPENFLARE_SKIP_DNS_CHECK` | boolean | `0` | Skip the DNS record check. The final summary then contains `DNS_CHECK_SKIPPED`. |
+| `--skip-cloudflare-ssl-check` | `OPENFLARE_SKIP_CLOUDFLARE_SSL_CHECK` | boolean | `0` | Explicit operator attestation for same-version reconfigure/recovery when the token cannot read Cloudflare SSL state. Zone/DNS reconciliation still runs; only Universal SSL/certificate-pack/Full(strict) API reads are skipped, and the installer logs `CLOUDFLARE_SSL_CHECK_SKIPPED`. Prefer fixing the token permission. |
 | `--yes`, `--assume-yes` | `OPENFLARE_INSTALLER_ASSUME_YES` | boolean | `0` | Answer confirmation prompts with yes. In non-interactive mode, `--create-dns` requires `--yes`, otherwise the run fails with `E_DNS_CONFIRMATION`. |
 
 DNS requirements and the meaning of the record checks are in [DNS and Cloudflare](/docker/dns-cloudflare/).
@@ -80,6 +81,9 @@ DNS requirements and the meaning of the record checks are in [DNS and Cloudflare
 | `--disable-updater` | `OPENFLARE_ENABLE_UPDATER=0` | boolean | n/a | Turns the updater off. |
 | `--enable-git-deploy` | `OPENFLARE_ENABLE_GIT_DEPLOY=1` | boolean | `0` | Enables the `gitdeploy` profile (GitHub push deploy). Requires the three GitHub inputs below. |
 | `--disable-git-deploy` | `OPENFLARE_ENABLE_GIT_DEPLOY=0` | boolean | n/a | Turns push deploy off. |
+| `--enable-containers` | `OPENFLARE_ENABLE_CONTAINERS=1` | boolean | `0` | Enables Worker Containers through the Containers overlay. Requires the sandbox runtime preparation in [Containers](/guides/containers/). |
+| `--disable-containers` | `OPENFLARE_ENABLE_CONTAINERS=0` | boolean | n/a | Turns containers off. Refuses if active worker versions still declare containers, or if that cannot be verified. |
+| `--disable-containers-with-active-workers` | `OPENFLARE_ALLOW_DISABLE_CONTAINERS_WITH_ACTIVE_WORKERS` | boolean | `0` | Disaster-recovery override: disable containers even when active declarations exist or cannot be verified. This accepts the team-wide worker outage risk and is not routine rollback. |
 
 The installer translates these into the `COMPOSE_PROFILES` value in the env file: always `tls`, plus `update` and `gitdeploy` when enabled.
 
@@ -161,6 +165,7 @@ After a run, `<config-root>/.env` contains the resolved options under these name
 | `--enable-updater`, `--enable-git-deploy` | `OPENFLARE_ENABLE_UPDATER`, `OPENFLARE_ENABLE_GIT_DEPLOY` and `COMPOSE_PROFILES` |
 | `--git-builder-*` | `GIT_BUILDER_*` |
 | `--git-verify-probe` | `GIT_RUNNER_VERIFY_PROBE` |
+| `--enable-containers` / `--disable-containers` | `OPENFLARE_ENABLE_CONTAINERS` |
 
 The installer also detects whether your DNS records are proxied by Cloudflare and records the result as `OPENFLARE_CLOUDFLARE_EDGE_MODE` (`dns-only`, `proxied` or `mixed`), with `OPENFLARE_TRAEFIK_TRUSTED_IPS` holding the Cloudflare address ranges Traefik should trust in the proxied modes. These two have no flags. The full list of keys is in [Configuration](/docker/configuration/).
 
