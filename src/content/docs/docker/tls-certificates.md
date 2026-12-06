@@ -11,7 +11,7 @@ Traefik runs under the compose profile `tls`. It is a **file-provider-only** edg
 
 - It has no Docker socket mount, no container labels, and no API or dashboard.
 - It is started with exactly `--configFile=/etc/traefik/traefik.yml` and reads routes from a watched directory.
-- It listens on ports 80 and 443. Port 80 permanently redirects to HTTPS. Override the bind address with `VRT_TLS_BIND` (default `0.0.0.0` for both ports).
+- It listens on ports 80 and 443. Port 80 permanently redirects to HTTPS. Override the bind address with `OF_TLS_BIND` (default `0.0.0.0` for both ports).
 - Platform support is `linux/amd64`. The installer needs ports 80 and 443 free, unless the all-in-one project itself already holds them.
 
 The default image is `traefik:v3.7.20`. Traefik v3.7.0 is the minimum, because OpenFlare relies on wildcard `Host()` rules.
@@ -47,7 +47,7 @@ Certificates are issued by ACME using the **DNS-01** challenge through the Cloud
 
 Console, API and webhook hosts use their own exact certificates rather than reusing the wildcard. If the worker base domain is in a different zone from the console, it gets its own wildcard certificate.
 
-The ACME resolver is named `le`. Its email is the one you gave the installer (the compose variable `VRT_TLS_EMAIL` is a legacy alias for it). Storage is `/acme/acme.json`.
+The ACME resolver is named `le`. Its email is the one you gave the installer (the compose variable `OF_TLS_EMAIL` is a legacy alias for it). Storage is `/acme/acme.json`.
 
 ## What the edge publishes
 
@@ -55,7 +55,7 @@ The ACME resolver is named `le`. Its email is the one you gave the installer (th
 |---|---|---|
 | `console` | `Host(console)` | `console:8788` |
 | `plane-api` (only when an API host is set) | `Host(api)` and `PathPrefix(/api/internal/)` | `plane:8787` |
-| `tenant-ingress` | `Host(*.<worker-base>)` except the console, API, webhook and each reserved-label host | `vrt-host:8080` (priority 1) |
+| `tenant-ingress` | `Host(*.<worker-base>)` except the console, API, webhook and each reserved-label host | `of-host:8080` (priority 1) |
 | `github-webhook` (only with git deploy) | `Host(hooks)`, `Path(/api/integrations/github/webhook)`, `POST` | `plane:8787` |
 
 ### API surface containment
@@ -66,7 +66,7 @@ The webhook host exposes a single path and method, nothing else.
 
 ### Unknown hosts
 
-A request for a host that is not in any route (for example a name not under your wildcard) is not served by a dedicated certificate. A name under the wildcard handshakes with the wildcard certificate, and Traefik does not request a new certificate for it. The tenant router passes it to `vrt-host`, which answers with an error status for unknown workers. The exact status is determined by the worker runtime.
+A request for a host that is not in any route (for example a name not under your wildcard) is not served by a dedicated certificate. A name under the wildcard handshakes with the wildcard certificate, and Traefik does not request a new certificate for it. The tenant router passes it to `of-host`, which answers with an error status for unknown workers. The exact status is determined by the worker runtime.
 
 ## Renewal and backup
 

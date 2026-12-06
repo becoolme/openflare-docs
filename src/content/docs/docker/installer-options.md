@@ -157,7 +157,7 @@ After a run, `<config-root>/.env` contains the resolved options under these name
 | `--worker-base-domain` | `OPENFLARE_WORKER_BASE_DOMAIN` and `WORKERS_DOMAIN` |
 | `--console-host` | `OPENFLARE_CONSOLE_HOST` and `CONSOLE_HOST` |
 | `--api-host` | `OPENFLARE_API_HOST` and `PLANE_API_HOST` |
-| `--acme-email` | `OPENFLARE_ACME_EMAIL` and `VRT_TLS_EMAIL` |
+| `--acme-email` | `OPENFLARE_ACME_EMAIL` and `OF_TLS_EMAIL` |
 | `--enable-updater`, `--enable-git-deploy` | `OPENFLARE_ENABLE_UPDATER`, `OPENFLARE_ENABLE_GIT_DEPLOY` and `COMPOSE_PROFILES` |
 | `--git-builder-*` | `GIT_BUILDER_*` |
 | `--git-verify-probe` | `GIT_RUNNER_VERIFY_PROBE` |

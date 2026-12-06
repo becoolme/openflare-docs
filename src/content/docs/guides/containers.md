@@ -13,10 +13,10 @@ Containers run tenant images on the cell host. A cell runs them only after an op
 
 A worker runs inside workerd's V8 isolates. A container is a real process on the host, so the cell needs more before it can run one safely:
 
-- **Docker socket access**, given only to a dedicated agent. workerd and vrt-host never see the real socket. They get a per-tenant socket from the agent instead.
+- **Docker socket access**, given only to a dedicated agent. workerd and of-host never see the real socket. They get a per-tenant socket from the agent instead.
 - **A sandboxed runtime.** Production cells must use gVisor (`runsc`). Plain `runc` is allowed only in development, with an explicit acknowledgement flag.
 - **An egress interceptor** in front of every container, pinned by image digest.
-- **Host networking for vrt-host**, because workerd reaches the container's published port on `127.0.0.1`.
+- **Host networking for of-host**, because workerd reaches the container's published port on `127.0.0.1`.
 
 If any of these is missing, a deploy that declares containers would produce a worker that cannot start its container. OpenFlare fails closed instead: a cell reports the `containers` capability only when its operator has enabled it, and the control plane refuses Container workers on every other cell.
 
@@ -36,8 +36,8 @@ A cell can run Container workers only if `capabilities.containers` is `true`. A 
 | --- | --- |
 | Console, side nav | The **Containers** menu is hidden. It appears only when the selected cell reports `containers: true`. |
 | Console, **Create worker** | The **Container — Sandbox DO** template is hidden. Templates that need other missing capabilities (`cron`, `kv`, `d1`) stay visible but disabled, reading `Cell <cell> lacks <capability>`. |
-| API, `POST /api/v1/cells/:cell/workers` with the `container` template | `409 VRT_CELL_CAPABILITY_MISSING`, `Cell lacks capabilities: containers`. No worker is created. |
-| `of deploy` or a version upload with `[[containers]]` | `409 VRT_CELL_CAPABILITY_MISSING`. The active version does not change. |
+| API, `POST /api/v1/cells/:cell/workers` with the `container` template | `409 OF_CELL_CAPABILITY_MISSING`, `Cell lacks capabilities: containers`. No worker is created. |
+| `of deploy` or a version upload with `[[containers]]` | `409 OF_CELL_CAPABILITY_MISSING`. The active version does not change. |
 
 :::note
 The console and create-worker rows describe control-plane releases after v0.8.4. In v0.8.4 and earlier the menu and template are always shown, and the create call returns the error only after the worker has been created (see the next section).
@@ -55,7 +55,7 @@ To clean up such a worker, delete it, or deploy your own code to it (this replac
 
 This is the reference list of what "enabled" means. The all-in-one installer sets all of it up when you pass `--enable-containers` (next section); the list is here for operators running the runtime some other way.
 
-1. **vrt-host configuration.** `of init --enable-containers --container-egress-interceptor-image <ref>@sha256:<digest>` renders these keys into `vrt-host.toml`:
+1. **of-host configuration.** `of init --enable-containers --container-egress-interceptor-image <ref>@sha256:<digest>` renders these keys into `of-host.toml`:
 
    ```toml
    containerAgentDir = "/data/container-agent/sockets"
@@ -67,9 +67,9 @@ This is the reference list of what "enabled" means. The all-in-one installer set
    ```
 
    The interceptor image must be pinned by digest. A tag is rejected.
-2. **The container agent.** `vrt-container-agent-supervisor` (shipped in the runtime image) is the only process that mounts `/var/run/docker.sock`. It needs `NET_ADMIN` in the host network namespace to manage per-tenant bridge firewall rules, and the same directories as vrt-host. It is started with `--policy-runtime runsc` and `--platform-allowed-digest` set to the interceptor's digest.
+2. **The container agent.** `of-container-agent-supervisor` (shipped in the runtime image) is the only process that mounts `/var/run/docker.sock`. It needs `NET_ADMIN` in the host network namespace to manage per-tenant bridge firewall rules, and the same directories as of-host. It is started with `--policy-runtime runsc` and `--platform-allowed-digest` set to the interceptor's digest.
 3. **gVisor (`runsc`)** installed as a Docker runtime on the host. `--policy-runtime runc --allow-runc-dev` is for development only.
-4. **vrt-host on the host network.** The bridge-network topology used by the all-in-one stack cannot run containers.
+4. **of-host on the host network.** The bridge-network topology used by the all-in-one stack cannot run containers.
 5. **The capability bit.** `containers = true` in `cell-controller.toml`, so the cell reports `containers` to the control plane. Set it last, after everything above works. The control plane trusts this bit.
 
 ## Enable containers on an all-in-one install
@@ -102,7 +102,7 @@ sudo bash install.sh --reconfigure --enable-containers
 | Flag | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `--enable-containers` / `--disable-containers` | `OPENFLARE_ENABLE_CONTAINERS` (`1`/`0`) | off | Turns the feature on or off. |
-| `--container-interceptor-image REF` | `OPENFLARE_CONTAINER_INTERCEPTOR_IMAGE` | `cloudflare/proxy-everything@sha256:2ad982cd…` | The egress interceptor placed in front of every tenant container. Must be `name@sha256:<64 hex>`; a tag is rejected. The same digest is passed to vrt-host and to the agent's `--platform-allowed-digest`. |
+| `--container-interceptor-image REF` | `OPENFLARE_CONTAINER_INTERCEPTOR_IMAGE` | `cloudflare/proxy-everything@sha256:2ad982cd…` | The egress interceptor placed in front of every tenant container. Must be `name@sha256:<64 hex>`; a tag is rejected. The same digest is passed to of-host and to the agent's `--platform-allowed-digest`. |
 | `--container-runtime RUNTIME` | `OPENFLARE_CONTAINER_RUNTIME` | `runsc` | The Docker runtime for tenant containers. `runsc` is the only production value. |
 | `--container-allow-runc-dev` | `OPENFLARE_CONTAINER_ALLOW_RUNC_DEV=1` | off | **Development only.** Required together with `--container-runtime runc`, which runs tenant containers without a sandbox. Any other runtime (for example `kata`) is refused. |
 
@@ -125,8 +125,8 @@ After the install, the cell reports the capability within a minute or so. [Check
 
 Containers add a Compose overlay (`docker-compose.all-in-one.containers.yml`) and the `containers` profile on top of the normal stack:
 
-- **vrt-host, cell-controller and vrt-provider move to the host network.** workerd reaches each tenant container's published port on `127.0.0.1`, so vrt-host cannot stay on the Compose bridge. Their internal ports (9090, 9091, 9493–9495, 19543) are bound on host loopback, and the cell ingress listens on `172.31.42.1:18080`, the gateway of the Compose bridge. Traefik and the plane reach the cell through that address, and nothing on these ports is published on the public interface.
-- **One new service, `vrt-container-agent`,** is the only container that mounts `/var/run/docker.sock` and the only one with `NET_ADMIN`. It runs on the host network so it can manage per-tenant bridge firewall rules, and it starts with `--policy-runtime runsc` (or `runc` only with the dev flag).
+- **of-host, cell-controller and of-provider move to the host network.** workerd reaches each tenant container's published port on `127.0.0.1`, so of-host cannot stay on the Compose bridge. Their internal ports (9090, 9091, 9493–9495, 19543) are bound on host loopback, and the cell ingress listens on `172.31.42.1:18080`, the gateway of the Compose bridge. Traefik and the plane reach the cell through that address, and nothing on these ports is published on the public interface.
+- **One new service, `of-container-agent`,** is the only container that mounts `/var/run/docker.sock` and the only one with `NET_ADMIN`. It runs on the host network so it can manage per-tenant bridge firewall rules, and it starts with `--policy-runtime runsc` (or `runc` only with the dev flag).
 - **A small loopback forwarder** carries the cell's ingress port from the host network to the bridge address above.
 - **The cell's data-plane addresses on the Compose bridge are fixed**, so host-network services can reach Postgres and the other bridge services by address.
 
@@ -145,17 +145,17 @@ The runtime repository has a development overlay that sets up all of the above o
 ```sh
 git clone https://github.com/becoolme/openflare
 cd openflare
-VRT_CONTAINER_INTERCEPTOR_IMAGE=registry.example.com/proxy@sha256:<64 hex> \
+OF_CONTAINER_INTERCEPTOR_IMAGE=registry.example.com/proxy@sha256:<64 hex> \
 docker compose \
   -f deploy/standalone/docker-compose.yml \
   -f deploy/standalone/docker-compose.containers.yml \
   up --build
 ```
 
-- `VRT_CONTAINER_INTERCEPTOR_IMAGE` is required and must be digest-pinned.
-- On Linux, set `VRT_DOCKER_SOCKET_GID` to the group id of the host's Docker socket. The default (`0`) matches Docker Desktop and OrbStack.
-- Set `VRT_CONTAINER_RUNTIME=runsc` only on a host where gVisor is installed.
-- The ingress listens directly on `VRT_PORT` (default `8080`) because vrt-host uses host networking.
+- `OF_CONTAINER_INTERCEPTOR_IMAGE` is required and must be digest-pinned.
+- On Linux, set `OF_DOCKER_SOCKET_GID` to the group id of the host's Docker socket. The default (`0`) matches Docker Desktop and OrbStack.
+- Set `OF_CONTAINER_RUNTIME=runsc` only on a host where gVisor is installed.
+- The ingress listens directly on `OF_PORT` (default `8080`) because of-host uses host networking.
 
 `examples/standalone-container` in that repository is a working Container worker (digest-pinned nginx). `deploy/standalone/e2e-containers.sh` builds the stack, deploys it and checks it end to end.
 
@@ -185,7 +185,7 @@ max_instances = 1
 | --- | --- |
 | Image | Must be a registry reference pinned by digest (`name@sha256:…`). Dockerfile paths and mutable tags are rejected. |
 | Accepted keys | `class_name`, `image`, `images`, `max_instances`, `instance_type`, `scheduling_policy` (`default` or `durable_object`). |
-| Rejected keys | `name`, `image_build_context`, `image_vars`, `rollout`, `constraints`, `ssh`, with `VRT_CONFIG_UNSUPPORTED_FIELD`. |
+| Rejected keys | `name`, `image_build_context`, `image_vars`, `rollout`, `constraints`, `ssh`, with `OF_CONFIG_UNSUPPORTED_FIELD`. |
 | Compatibility | `compatibility_date` `2026-04-01` or later (or the `containers_pid_namespace` flag). The older host-PID-namespace shape is rejected at deploy. |
 | `max_instances` | Enforced per cell. Extra Durable Object actors are refused before their container reaches Docker. |
-| Capability | The target cell must report `containers`, otherwise the deploy is refused with `VRT_CELL_CAPABILITY_MISSING`. |
+| Capability | The target cell must report `containers`, otherwise the deploy is refused with `OF_CELL_CAPABILITY_MISSING`. |

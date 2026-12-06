@@ -16,7 +16,7 @@ export DC="docker compose --env-file /var/lib/openflare/.env -f docker-compose.a
 $DC ps                              # state and health of every service
 $DC logs --tail=100 plane           # control plane
 $DC logs --tail=100 cell-init       # one-time cell bootstrap
-$DC logs --tail=100 vrt-host cell-controller   # runtime and its controller
+$DC logs --tail=100 of-host cell-controller   # runtime and its controller
 $DC logs --tail=100 traefik         # edge, TLS, ACME
 curl -fsS http://127.0.0.1:8787/healthz
 ```
@@ -35,7 +35,7 @@ The installer prints errors as `error[E_CODE]: message` and exits with a status 
 | 69 | Service unavailable (a dependency or network resource could not be reached) |
 | 78 | Configuration error |
 
-After a failure that happens once the stack is starting, the installer prints the last 60 lines of the logs of `postgres`, `plane`, `cell-init`, `vrt-host`, `console` and `traefik`, with secrets redacted. Read those first. The installer is safe to re-run. It reconciles instead of starting over. See [Installer options](/docker/installer-options/).
+After a failure that happens once the stack is starting, the installer prints the last 60 lines of the logs of `postgres`, `plane`, `cell-init`, `of-host`, `console` and `traefik`, with secrets redacted. Read those first. The installer is safe to re-run. It reconciles instead of starting over. See [Installer options](/docker/installer-options/).
 
 ### Preflight
 
@@ -109,7 +109,7 @@ After the stack is up, the installer proves the edge works (`E_EDGE_POST_CHECK`)
 | ACME file `/acme/acme.json` not created | Traefik could not start issuance (bad Cloudflare DNS token, DNS-01 propagation delay, CA unreachable) | `$DC logs traefik`. Verify the DNS token permissions and CAA records. Raise the attempt count for slow DNS |
 | Console HTTPS `/console-healthz` fails | Certificate not issued yet, DNS does not point at the host, or ports 80 and 443 are blocked | Check DNS, firewall and Traefik logs |
 | Origin certificate does not cover the host (proxied or mixed mode) | Certificate for the wildcard is missing or still pending | Wait and re-run, check Traefik logs |
-| Probe worker fails (it expects the body `openflare-install-probe-ok`) | The cell did not load the probe worker, or routing does not reach it | Check `vrt-host` and `cell-controller` logs and that the cell acknowledged |
+| Probe worker fails (it expects the body `openflare-install-probe-ok`) | The cell did not load the probe worker, or routing does not reach it | Check `of-host` and `cell-controller` logs and that the cell acknowledged |
 | Unknown host check fails | A hostname with no worker is not answered with the expected not-found behavior | Check routing configuration and Traefik logs |
 | `/api/v1` is reachable publicly | The management API is exposed at the edge | Fix the edge configuration. The API must return 404 publicly |
 
@@ -122,7 +122,7 @@ Hosts behind NAT fall back to an origin-only check. The summary then prints `EDG
 | `cell-init` keeps failing | The plane is not healthy yet or rejects `PLANE_ADMIN_TOKEN` | `$DC logs plane cell-init`. Confirm the admin token file is intact |
 | `plane` is unhealthy | Database unreachable, secrets missing, boot-time schema apply failed | `$DC logs plane postgres`. The plane refuses to start with a short `PLANE_ADMIN_TOKEN`, `PLANE_SIGNING_SECRET` or `PLANE_SECRETS_KEY` (fewer than 32 characters) |
 | `postgres` unhealthy | Volume permissions or a corrupted data directory | `$DC logs postgres`. Restore from backup if needed. See [Backups](/operations/backups/) |
-| `vrt-host` stays `starting` | It waits for its metrics socket and a live `workerd` child (start period 20 s, up to 24 retries) | `$DC logs vrt-host`. A very small host may need more time |
+| `of-host` stays `starting` | It waits for its metrics socket and a live `workerd` child (start period 20 s, up to 24 retries) | `$DC logs of-host`. A very small host may need more time |
 | `redis` fails at start | `REDIS_PASSWORD` is empty or contains characters outside letters, digits and `. _ ~ -` | Set a valid password in the env file |
 | Service exits immediately with a missing variable | The env file lacks a required key | `$DC config`. For upgrade-related misses, see below |
 
@@ -147,11 +147,11 @@ Rendered edge configuration lives in `/var/lib/openflare/config/traefik.yml` and
 | Cell reports 401 on the cell channel | The cell token was rotated and the cell still holds the old one | Reissue with `POST /api/v1/cells/:cellId/token` and restart the cell services, or let `cell-init` reissue it |
 | `render-inputs` returns 500 | `PLANE_SECRETS_KEY` changed or was lost | Restore the original key. Otherwise re-enter every secret |
 | `desired` returns 404 | No publication exists for the cell yet | Publish once from the console |
-| Acknowledgement returns 409 `VRT_ACK_DIGEST_MISMATCH` | A publish raced the acknowledgement | Normal. The cell retries |
-| Acknowledgement returns 409 `VRT_ACK_TERMINAL` | A conflicting verdict was already recorded | The first verdict stands. No action |
+| Acknowledgement returns 409 `OF_ACK_DIGEST_MISMATCH` | A publish raced the acknowledgement | Normal. The cell retries |
+| Acknowledgement returns 409 `OF_ACK_TERMINAL` | A conflicting verdict was already recorded | The first verdict stands. No action |
 | Bundle fetch returns 404 | The digest is not referenced by a retained publication | The cell holds a stale view. Publish again, and make sure `PLANE_PUBLICATION_KEEP` is not set too low |
 | Cell refuses new work with expired snapshots | The plane was down, or renewals stopped, for more than 24 hours | Restore the plane, then publish a new revision |
-| Hostname writes fail with 503 `VRT_HOSTNAME_MIGRATION_REQUIRED` | A unique hostname index is missing or the data has duplicates | Run the hostname migration. See [Upgrades](/operations/upgrades/#hostname-migration-gate) |
+| Hostname writes fail with 503 `OF_HOSTNAME_MIGRATION_REQUIRED` | A unique hostname index is missing or the data has duplicates | Run the hostname migration. See [Upgrades](/operations/upgrades/#hostname-migration-gate) |
 | Management API returns 401 or 403 | Wrong or short `PLANE_ADMIN_TOKEN`, or a member credential without the needed role | Check the token. See [Management API](/guides/management-api/) |
 | Console mutations rejected | The `X-OpenFlare-Console-Request: 1` header is missing on a Basic-authenticated request | Add the header to scripted calls |
 
@@ -159,7 +159,7 @@ Rendered edge configuration lives in `/var/lib/openflare/config/traefik.yml` and
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Publication stays pending | The cell is not acknowledging. Check `cell-controller` | `$DC logs cell-controller plane`. Confirm the cell token and that `plane-loopback` and `vrt-host` are healthy |
+| Publication stays pending | The cell is not acknowledging. Check `cell-controller` | `$DC logs cell-controller plane`. Confirm the cell token and that `plane-loopback` and `of-host` are healthy |
 | Deploy fails on bundle size | The bundle exceeds `PLANE_MAX_BUNDLE_BYTES` (default 128 MiB) | Reduce the bundle |
 | Request body rejected | Management API JSON bodies are capped at 1 MiB | Send smaller payloads |
 | Worker returns 502 or 503 with a platform code | See the code table in [Health and monitoring](/operations/health-monitoring/#platform-error-codes) | Follow the table |
@@ -192,7 +192,7 @@ Gather this before you ask for help. Redact tokens and passwords first.
 ```bash
 git -C /opt/openflare describe --tags
 $DC ps
-$DC logs --tail=200 plane cell-init cell-controller vrt-host traefik > openflare-logs.txt
+$DC logs --tail=200 plane cell-init cell-controller of-host traefik > openflare-logs.txt
 cat /var/lib/openflare/image-digests.txt
 ```
 

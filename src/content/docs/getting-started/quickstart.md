@@ -69,7 +69,7 @@ If you see that line, the full path works: plane, signed desired state, cell pul
 | --- | --- | --- | --- |
 | 8788 | Console | `127.0.0.1` | Web UI; also proxies `/api/v1` to the plane. |
 | 8787 | Plane | `127.0.0.1` | Management API (`/api/v1`) and the cell channel. |
-| 8080 | `vrt-host` | `127.0.0.1` | Worker ingress. Requests are routed by the `Host` header. |
+| 8080 | `of-host` | `127.0.0.1` | Worker ingress. Requests are routed by the `Host` header. |
 
 Ports are bound to loopback by default; to reach them from another machine, use the public install rather than changing the bindings. See [Services and ports](/docker/services-and-ports/) for the variables that control binding.
 

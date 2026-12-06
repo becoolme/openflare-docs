@@ -35,7 +35,7 @@ Run the old and new deployments side by side until step 8. Nothing in this proce
 
 OpenFlare reads `wrangler.json`, `wrangler.jsonc` or `wrangler.toml` (and Cloudflare's programmatic `cloudflare.config.ts`/`.js`, which needs Node.js 22.18 or newer and `@cloudflare/config` installed in the project). Check your config against these three lists.
 
-**Rejected.** The deploy fails with `VRT_CONFIG_UNSUPPORTED_FIELD`. Remove the key, or accept that the feature has no OpenFlare equivalent:
+**Rejected.** The deploy fails with `OF_CONFIG_UNSUPPORTED_FIELD`. Remove the key, or accept that the feature has no OpenFlare equivalent:
 
 `ai`, `ai_search`, `ai_search_namespaces`, `mtls_certificates`, `pipelines`, `dispatch_namespaces`, `wasm_modules`, `text_blobs`, `data_blobs`, `logpush`, `site`, `node_compat`, and wildcard `custom_domain` routes.
 
@@ -300,12 +300,12 @@ of rollback --worker api <version_id>
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `VRT_CONFIG_UNSUPPORTED_FIELD` | A rejected key in config. See the [audit list](#configuration-keys). |
-| `VRT_COMPATIBILITY_DATE_INVALID` | `compatibility_date` is newer than the runtime's `maxDate`. Query `/api/v1/worker-compatibility` and lower it. |
-| `VRT_COMPATIBILITY_FLAG_UNSUPPORTED` or `VRT_COMPATIBILITY_FLAGS_LIMIT` | A flag the pinned runtime does not support, or too many flags. |
+| `OF_CONFIG_UNSUPPORTED_FIELD` | A rejected key in config. See the [audit list](#configuration-keys). |
+| `OF_COMPATIBILITY_DATE_INVALID` | `compatibility_date` is newer than the runtime's `maxDate`. Query `/api/v1/worker-compatibility` and lower it. |
+| `OF_COMPATIBILITY_FLAG_UNSUPPORTED` or `OF_COMPATIBILITY_FLAGS_LIMIT` | A flag the pinned runtime does not support, or too many flags. |
 | Deploy fails because a resource is missing | The `id`, `database_id` or `bucket_name` does not match something you created on OpenFlare. Cloudflare ids do not carry over. |
 | Deploy fails on a secret | A declared secret has no value. Supply it with `--secrets-file` or `of secret put`. |
-| `409` with `VRT_CELL_CAPABILITY_MISSING` | The feature needs a cell capability your cell does not advertise. See [Compatibility](/reference/compatibility/#cell-capabilities). |
+| `409` with `OF_CELL_CAPABILITY_MISSING` | The feature needs a cell capability your cell does not advertise. See [Compatibility](/reference/compatibility/#cell-capabilities). |
 | Custom hostname stays pending | The TXT record is missing or expired. Republish the record and verify again. |
 | Deploy blocked by an unlisted hostname | `of deploy` never deletes hostnames. Declare it in config or `of hostnames rm`. |
 | First request after idle is slow | Scale to zero. Idle workers freeze by design. |

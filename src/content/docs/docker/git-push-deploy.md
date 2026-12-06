@@ -132,8 +132,8 @@ After activation the runner checks the worker over public HTTPS. Failures are cl
 | Webhook 401 or 403 | Secret mismatch between GitHub and the installer-provided file |
 | Build fails fetching packages | Egress is `internal`; see above |
 | Build killed | Hit the memory, pids or timeout limit; raise the matching input |
-| `409 VRT_GIT_DEPLOYMENT_ACTIVE_VERSION_CHANGED` | The worker's active version changed during the deployment. Use Redeploy or push again. |
-| `409 VRT_GITHUB_INSTALLATION_CREDENTIAL_CONFLICT` | Active installations do not share the same app id, private key and webhook secret |
+| `409 OF_GIT_DEPLOYMENT_ACTIVE_VERSION_CHANGED` | The worker's active version changed during the deployment. Use Redeploy or push again. |
+| `409 OF_GITHUB_INSTALLATION_CREDENTIAL_CONFLICT` | Active installations do not share the same app id, private key and webhook secret |
 | Install fails with a secret rotation error | The runner token already exists and is not rotated automatically |
 
 Inspect the runner with `docker compose --env-file /var/lib/openflare/.env -f docker-compose.all-in-one.yml --profile gitdeploy logs git-runner`.

@@ -84,7 +84,7 @@ Status: **Partial**. Secrets Store is implemented (a `SECRETS_STORE` binding typ
 - **Config:** `[[secrets_store_secrets]]`.
 - **Manage:** `of secrets-store list|put|delete|publish` (values on stdin).
 - **API:** `PUT`, `GET` and `DELETE` on `.../secrets-store/{storeId}/{secretName}` and `GET .../{secretName}/references` to see which workers use a secret. Updates use `If-Match` and `If-None-Match` entity tags; a stale tag returns `412`.
-- **Cell requirement:** the cell must advertise the `secretsStore` capability, otherwise the plane refuses with `VRT_CELL_CAPABILITY_MISSING` (`409`).
+- **Cell requirement:** the cell must advertise the `secretsStore` capability, otherwise the plane refuses with `OF_CELL_CAPABILITY_MISSING` (`409`).
 - **Console:** secret references appear on the Binding resources page.
 
 ## Analytics Engine

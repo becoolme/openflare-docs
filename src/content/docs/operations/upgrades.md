@@ -76,7 +76,7 @@ The check lists tags of every release image, keeps only strict `vX.Y.Z` tags and
 | `plan` | Computes the set of services to converge: base services plus optional services that are already active, never the updater itself | None |
 | `pull` | Pulls only the OpenFlare release images. Third-party images such as Postgres, Redis and Traefik are not upgraded | None |
 | `control` | Recreates the plane alone and waits for it to be healthy | Management API only. Tenant traffic is unaffected |
-| `runtime` | Recreates the runtime chain (the `vrt-*` services and cell controller) and waits for them to be healthy | Tenant traffic interruption of a few seconds, because the images are already local |
+| `runtime` | Recreates the runtime chain (the `of-*` services and cell controller) and waits for them to be healthy | Tenant traffic interruption of a few seconds, because the images are already local |
 | `console` | Recreates the console and waits for it to be healthy | Management UI only |
 | `verify` | Confirms the configured version | None |
 | (after) | The updater refreshes itself through a detached helper container | Updater only |
@@ -273,7 +273,7 @@ Two behaviors reduce upgrade risk:
 
 ### Hostname migration gate
 
-After an upgrade, hostname writes can fail with `503 VRT_HOSTNAME_MIGRATION_REQUIRED`. This means a unique hostname index is missing or the data holds duplicate rows. Run the migration tool in dry-run mode first, then apply:
+After an upgrade, hostname writes can fail with `503 OF_HOSTNAME_MIGRATION_REQUIRED`. This means a unique hostname index is missing or the data holds duplicate rows. Run the migration tool in dry-run mode first, then apply:
 
 ```bash
 docker compose --env-file /var/lib/openflare/.env -f docker-compose.all-in-one.yml \

@@ -51,7 +51,7 @@ OpenFlare is a single trusted owner platform. This checklist assumes one install
 
 ## Network exposure
 
-- [ ] `PLANE_BIND`, `CONSOLE_BIND` and `VRT_BIND` are still on 127.0.0.1, unless a TLS terminator sits in front.
+- [ ] `PLANE_BIND`, `CONSOLE_BIND` and `OF_BIND` are still on 127.0.0.1, unless a TLS terminator sits in front.
 - [ ] `https://<any-host>/api/v1` returns 404 from the public internet.
 - [ ] If you publish the cell channel for remote cells (`OPENFLARE_API_HOST`), only `/api/internal/*` is reachable and you have restricted it by IP where possible.
 - [ ] Postgres, Redis and Silo have no published host ports.
@@ -59,7 +59,7 @@ OpenFlare is a single trusted owner platform. This checklist assumes one install
 
 ## Backups
 
-- [ ] Daily `pg_dump` of `vrt_plane`, stored off the host. See [Backups](/operations/backups/).
+- [ ] Daily `pg_dump` of `of_plane`, stored off the host. See [Backups](/operations/backups/).
 - [ ] Configuration root (`/var/lib/openflare`) archived after every change.
 - [ ] `plane-bundles`, `plane-assets` and `traefik-acme` archived.
 - [ ] D1, KV and R2 data covered by a plan that matches how much tenant data matters.

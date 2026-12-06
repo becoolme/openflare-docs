@@ -13,7 +13,7 @@ This page is for a local or development stack. For a public install, see [DNS an
 
 - `worker-dns` is a zone-scoped CoreDNS container listening on `127.0.0.1:15353` (UDP and TCP). Change the port with `WORKERS_DNS_PORT`.
 - It answers `*.<zone>` with `127.0.0.1`. The zone is `WORKERS_DOMAIN`, default `workers.local`. It is **not** a general resolver.
-- Worker traffic enters the stack on `127.0.0.1:8080` (`VRT_PORT`). The console is on `127.0.0.1:8788` and the plane on `127.0.0.1:8787`.
+- Worker traffic enters the stack on `127.0.0.1:8080` (`OF_PORT`). The console is on `127.0.0.1:8788` and the plane on `127.0.0.1:8787`.
 - Do not use port 5353; macOS mDNSResponder owns it and the script refuses it.
 
 ## Install the resolver
@@ -51,7 +51,7 @@ curl -H 'Host: hello.workers.local' http://127.0.0.1:8080/
 
 ## Change the zone
 
-1. Set `WORKERS_DOMAIN`, `WORKERS_DNS_PORT` and `VRT_PORT` in `.env`.
+1. Set `WORKERS_DOMAIN`, `WORKERS_DNS_PORT` and `OF_PORT` in `.env`.
 2. Recreate the stack: `docker compose -f docker-compose.all-in-one.yml up -d`.
 3. Re-run the script, for example `node scripts/all-in-one-local-dns.mjs --domain workers.test --port 15353`.
 
@@ -70,7 +70,7 @@ On Linux, remove the drop-in and restart systemd-resolved.
 
 ## Caveats
 
-- Local hostnames are plain HTTP on `VRT_PORT`; there is no TLS.
+- Local hostnames are plain HTTP on `OF_PORT`; there is no TLS.
 - In TLS installs the installer sets `WORKERS_DOMAIN` to your worker base domain, so do not mix this guide with a public install.
 - Use `.test` or `workers.local`-style names that you do not own publicly.
 

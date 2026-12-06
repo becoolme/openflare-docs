@@ -183,7 +183,7 @@ The installer creates the config root (`/var/lib/openflare`) with these director
 | `/var/lib/openflare/acme-ca` | `0700` |
 | The Traefik static and dynamic config directories | `0755` |
 
-It then generates any secret that is missing, using the character set `A-Z a-z 0-9 . _ ~ -`, and writes `/var/lib/openflare/.env` with mode `0600`. The generated secrets are `PLANE_ADMIN_TOKEN`, `PLANE_SIGNING_SECRET`, `PLANE_SECRETS_KEY`, `CONSOLE_AUTH_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `OPENFLARE_UPDATER_TOKEN`, `VRT_CACHE_PURGE_TOKEN` and the four `VRT_R2_*` object-storage keys. It also writes the file-backed secrets under `secrets/`: `database_url`, `cloudflare_zone_api_token` and `cloudflare_dns_api_token` (and the GitHub files when push deploy is on).
+It then generates any secret that is missing, using the character set `A-Z a-z 0-9 . _ ~ -`, and writes `/var/lib/openflare/.env` with mode `0600`. The generated secrets are `PLANE_ADMIN_TOKEN`, `PLANE_SIGNING_SECRET`, `PLANE_SECRETS_KEY`, `CONSOLE_AUTH_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `OPENFLARE_UPDATER_TOKEN`, `OF_CACHE_PURGE_TOKEN` and the four `OF_R2_*` object-storage keys. It also writes the file-backed secrets under `secrets/`: `database_url`, `cloudflare_zone_api_token` and `cloudflare_dns_api_token` (and the GitHub files when push deploy is on).
 
 Existing secrets are never rotated. If a secret file already exists with different content from what the installer would write, it stops with `E_SECRET_ROTATION`. For how containers read these values from files, see [Configuration](/docker/configuration/#secrets-as-files-_file).
 
@@ -210,9 +210,9 @@ In order, it:
 3. Removes a leftover `updater` or `git-runner` container if you have disabled that feature.
 4. Runs `up -d`. If the Traefik static configuration changed since the last run, it force-recreates only the `traefik` service.
 5. Waits for the stack. The one-shot services `cell-init` and `silo-init` must exit with status 0, and every other service must be healthy (or running, if it has no health check). The wait times out after 300 seconds by default; set `COMPOSE_WAIT_TIMEOUT_SECONDS` to change it.
-6. Confirms that `cell-init` succeeded and that `postgres`, `plane`, `vrt-host`, `console` and `traefik` are ready.
+6. Confirms that `cell-init` succeeded and that `postgres`, `plane`, `of-host`, `console` and `traefik` are ready.
 
-If bring-up fails, the installer prints the last 60 log lines of `postgres`, `plane`, `cell-init`, `vrt-host`, `console` and `traefik`.
+If bring-up fails, the installer prints the last 60 log lines of `postgres`, `plane`, `cell-init`, `of-host`, `console` and `traefik`.
 
 ### 8. Edge post-checks
 

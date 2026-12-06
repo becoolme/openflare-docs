@@ -30,7 +30,7 @@ export default {
 };
 ```
 
-Describe it with a wrangler-style configuration file in the project root. `of` looks for `vrt.toml`, `cloudflare.config.ts`/`.js`, `wrangler.json`, `wrangler.jsonc`, then `wrangler.toml`, in that order of precedence.
+Describe it with a wrangler-style configuration file in the project root. `of` looks for `of.toml`, `cloudflare.config.ts`/`.js`, `wrangler.json`, `wrangler.jsonc`, then `wrangler.toml`, in that order of precedence.
 
 ```toml title="wrangler.toml"
 name = "hello"
@@ -145,7 +145,7 @@ of hostnames add --worker hello hello.example.com
 of hostnames ls  --worker hello
 ```
 
-A custom hostname starts as a **pending claim**. The API returns a verification record: a TXT-style name `_openflare.<hostname>` and a token value that expires after 24 hours. Publish that record in DNS, then verify the hostname from the console or with `POST .../hostnames/{hostname}/verify`. Hostnames must be lowercase fully-qualified names with at least two labels, ASCII (use punycode for international names), no wildcards, and at most 253 characters. Managed hostnames must sit under the platform's configured base domain, and reserved labels are refused with `VRT_HOSTNAME_NOT_ALLOWED`.
+A custom hostname starts as a **pending claim**. The API returns a verification record: a TXT-style name `_openflare.<hostname>` and a token value that expires after 24 hours. Publish that record in DNS, then verify the hostname from the console or with `POST .../hostnames/{hostname}/verify`. Hostnames must be lowercase fully-qualified names with at least two labels, ASCII (use punycode for international names), no wildcards, and at most 253 characters. Managed hostnames must sit under the platform's configured base domain, and reserved labels are refused with `OF_HOSTNAME_NOT_ALLOWED`.
 
 You can also declare hostnames in config (`routes = [{ pattern = "hello.example.com", custom_domain = true }]`). On a first deploy they are attached before the version is activated; on later deploys after. A plain (non-`custom_domain`) route pattern must refer to a hostname that is already attached and verified. `of deploy` never deletes a hostname: a custom hostname on the worker that your config does not list makes the deploy fail until you declare it or run `of hostnames rm`.
 
@@ -193,7 +193,7 @@ The response contains the new `version`, whether it was `created` and `activated
 
 Send `"activate": false, "publish": false` to save a candidate version without changing what is served; activate it later with `POST .../versions/{id}/activate`. To read a version's modules back, call `GET .../versions/{id}/source`.
 
-A cell without the `jsonBindings` capability cannot serve JSON variables, so the console only saves them as candidates there. The plane answers `VRT_CELL_CAPABILITY_MISSING` (`409`) when a request needs a capability the cell does not advertise.
+A cell without the `jsonBindings` capability cannot serve JSON variables, so the console only saves them as candidates there. The plane answers `OF_CELL_CAPABILITY_MISSING` (`409`) when a request needs a capability the cell does not advertise.
 
 ### Deploying from the console
 
@@ -233,7 +233,7 @@ Build jobs and their logs are available at `.../git-deploy/jobs`, `.../jobs/{id}
 
 ## Troubleshooting
 
-- `VRT_CONFIG_UNSUPPORTED_FIELD`: your config uses a Cloudflare feature OpenFlare does not implement; see [Compatibility](/reference/compatibility/).
+- `OF_CONFIG_UNSUPPORTED_FIELD`: your config uses a Cloudflare feature OpenFlare does not implement; see [Compatibility](/reference/compatibility/).
 - "does not support --preview": `--preview` is not available for control-plane deploys.
 - `409` on activation or deploy: the active version changed under you; re-read state and retry.
 - Worker slow on first request after idle: idle workers are frozen and wake on demand; see [Compatibility](/reference/compatibility/#behavior-differences).
